@@ -1,11 +1,12 @@
 {
-  "name": "habitix",
+  "name": "habitx",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
     "lint": "oxlint",
     "test": "node test/verify-habitix.js",
     "preview": "vite preview"
@@ -17,11 +18,14 @@
     "react-dom": "^19.2.8"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.2.2",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.7",
     "@vitejs/plugin-react": "^6.1.1",
     "oxlint": "^1.81.0",
     "sharp": "^0.35.5",
+    "tailwindcss": "^4.2.2",
+    "typescript": "^5.9.3",
     "vite": "^8.3.0"
   }
 }
