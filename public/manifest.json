@@ -1,7 +1,7 @@
 {
   "short_name": "HabitX",
-  "name": "HabitX — Habit & Momentum Tracker",
-  "description": "Precision daily habit and momentum instrument.",
+  "name": "HabitX — Habit & Routine Studio",
+  "description": "Clean daily habit tracker, weekly planner, focus timer, and analytics studio.",
   "icons": [
     {
       "src": "./icon.svg",
@@ -12,7 +12,7 @@
   ],
   "start_url": "./",
   "display": "standalone",
-  "theme_color": "#07080A",
-  "background_color": "#07080A",
-  "orientation": "portrait-primary"
+  "theme_color": "#4F46E5",
+  "background_color": "#F5F6F8",
+  "orientation": "any"
 }
