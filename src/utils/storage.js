@@ -840,9 +840,9 @@ export function getAllCategoriesMap(customCategories = []) {
         id: cat.id,
         label: cat.label,
         icon: cat.icon || '✨',
-        accent: cat.accent || '#62B6B7',
-        badgeBg: cat.badgeBg || '#E6F6F6',
-        badgeText: '#243B53',
+        accent: cat.accent || '#6366F1',
+        badgeBg: cat.badgeBg || '#EEF2FF',
+        badgeText: '#0F172A',
         isUserCategory: true,
       };
     }

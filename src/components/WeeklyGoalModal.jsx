@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { X, Target } from 'lucide-react';
 import { useHabitix } from '../context/useHabitix';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 function WeeklyGoalForm({ onClose, onSave }) {
+  useEscapeKey(true, onClose);
   const { allCategories } = useHabitix();
   const [title, setTitle] = useState('');
   const [targetPerWeek, setTargetPerWeek] = useState(3);

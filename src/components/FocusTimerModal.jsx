@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { X, Play, Pause, RotateCcw, CheckCircle2, Timer, Maximize2, Minimize2, Coffee } from 'lucide-react';
 import { getTaskDurationMinutes } from '../utils/timeUtils';
 import { useHabitix } from '../context/useHabitix';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 const DEFAULT_TITLE = 'Habitix — Build habits. Build yourself.';
 
@@ -42,6 +43,23 @@ function FocusTimerBody({ task, onClose, onFinish }) {
   const [hasFinished, setHasFinished] = useState(false);
   const [cycleCount, setCycleCount] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEscapeKey(true, onClose);
+
+  useEffect(() => {
+    const handleSpaceToggle = (e) => {
+      if (e.code !== 'Space') return;
+      const tag = e.target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || tag === 'button') {
+        return;
+      }
+      e.preventDefault();
+      setIsRunning((r) => !r);
+    };
+
+    window.addEventListener('keydown', handleSpaceToggle);
+    return () => window.removeEventListener('keydown', handleSpaceToggle);
+  }, []);
 
   const onFinishRef = useRef(onFinish);
   useEffect(() => {
@@ -121,6 +139,9 @@ function FocusTimerBody({ task, onClose, onFinish }) {
   const secsDisplay = String(secondsLeft % 60).padStart(2, '0');
   const totalSeconds = Math.max(1, durationMins * 60);
   const progressPct = Math.round(((totalSeconds - secondsLeft) / totalSeconds) * 100);
+  const timerRingRadius = 70;
+  const timerRingCircumference = 2 * Math.PI * timerRingRadius;
+  const timerRingOffset = timerRingCircumference * (1 - progressPct / 100);
 
   const presets = [15, 25, 45, 60];
   if (taskDuration && taskDuration <= 180 && !presets.includes(taskDuration)) {
@@ -142,7 +163,7 @@ function FocusTimerBody({ task, onClose, onFinish }) {
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             {mode === 'focus' ? <Timer size={20} color="var(--teal)" /> : <Coffee size={20} color="var(--coral)" />}
             <h3 className="modal-title">Pomodoro Focus</h3>
-            <span className="badge-pill font-mono" style={{ backgroundColor: 'var(--yellow-light)', color: '#243B53' }}>
+            <span className="badge-pill font-mono" style={{ backgroundColor: 'var(--yellow-light)', color: 'var(--text-primary)' }}>
               #{cycleCount}
             </span>
           </div>
@@ -226,11 +247,34 @@ function FocusTimerBody({ task, onClose, onFinish }) {
 
         {/* Countdown Clock */}
         <div className={`focus-clock-box ${mode !== 'focus' ? 'is-break' : ''}`}>
-          <div className="focus-clock-digits font-mono">
-            {minsDisplay}:{secsDisplay}
+          <div className="focus-ring-wrap">
+            <svg className="focus-ring-svg" width="164" height="164" viewBox="0 0 164 164" aria-hidden="true">
+              <circle
+                className="focus-ring-track"
+                cx="82"
+                cy="82"
+                r={timerRingRadius}
+                fill="none"
+                strokeWidth="8"
+              />
+              <circle
+                className={`focus-ring-fill ${mode !== 'focus' ? 'is-break' : ''}`}
+                cx="82"
+                cy="82"
+                r={timerRingRadius}
+                fill="none"
+                strokeWidth="8"
+                strokeDasharray={timerRingCircumference}
+                strokeDashoffset={timerRingOffset}
+                strokeLinecap="round"
+              />
+            </svg>
+            <div className="focus-clock-digits font-mono">
+              {minsDisplay}:{secsDisplay}
+            </div>
           </div>
-          <div className="progress-bar-container" style={{ height: '12px', marginTop: '12px', marginBottom: 0 }}>
-            <div className="progress-bar-fill" style={{ width: `${progressPct}%` }} />
+          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+            Press <kbd className="font-mono">Space</kbd> to {isRunning ? 'pause' : 'start'}
           </div>
           {hasFinished && (
             <div style={{ marginTop: '8px', fontSize: '0.85rem', fontWeight: 800, color: 'var(--teal)' }}>

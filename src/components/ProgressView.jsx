@@ -98,7 +98,7 @@ export default function ProgressView() {
         {/* Current Streak */}
         <div className="card stat-metric-card card-yellow-edge">
           <div className="stat-label-small" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Flame size={14} color="#E9786A" />
+            <Flame size={14} color="var(--coral)" />
             <span>Current Streak</span>
           </div>
           <div className="stat-value-big font-mono">
@@ -112,7 +112,7 @@ export default function ProgressView() {
         {/* Best Streak */}
         <div className="card stat-metric-card card-yellow-edge">
           <div className="stat-label-small" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Trophy size={14} color="#D69E2E" />
+            <Trophy size={14} color="var(--yellow)" />
             <span>Best Streak</span>
           </div>
           <div className="stat-value-big font-mono">
@@ -251,7 +251,7 @@ export default function ProgressView() {
                 <div className="progress-bar-container" style={{ height: '12px' }}>
                   <div
                     className="progress-bar-fill"
-                    style={{ width: `${cat.rate}%`, backgroundColor: cat.accent }}
+                    style={{ width: `${cat.rate}%`, background: cat.accent }}
                   />
                 </div>
               </div>
@@ -397,7 +397,7 @@ export default function ProgressView() {
                   </div>
                   <div className="task-streak-metrics font-mono">
                     <span className={`badge-pill ${currentStreak > 0 ? 'task-streak-active' : ''}`}>
-                      <Flame size={12} color={currentStreak > 0 ? '#E9786A' : 'currentColor'} />
+                      <Flame size={12} color={currentStreak > 0 ? 'var(--coral)' : 'currentColor'} />
                       <span>{currentStreak}d</span>
                     </span>
                     <span className="task-streak-best">Best: {bestStreak}d • {completedCount}x</span>

@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { X, Copy } from 'lucide-react';
 import { DAY_CONFIGS, ALL_WEEK_DAYS, WEEKDAY_KEYS } from '../data/timetable';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 function CopyDayForm({ sourceDayKey, onClose, onConfirm }) {
+  useEscapeKey(true, onClose);
   const availableTargets = ALL_WEEK_DAYS.filter((k) => k !== sourceDayKey);
   const [selectedTargets, setSelectedTargets] = useState([]);
 

@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { X, BookOpen } from 'lucide-react';
 import { getTodayISO } from '../utils/dateUtils';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 function DeadlineForm({ onClose, onSave }) {
+  useEscapeKey(true, onClose);
   const [title, setTitle] = useState('');
   const [course, setCourse] = useState('');
   const [dueDate, setDueDate] = useState(getTodayISO);

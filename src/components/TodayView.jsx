@@ -212,20 +212,20 @@ export default function TodayView() {
       {/* Compact Mobile Streak Strip (visible on < 860px screens) */}
       <div className="card mobile-streak-strip" aria-label="Streak Summary">
         <div className="mobile-streak-stat">
-          <Flame size={16} color="#E9786A" />
+          <Flame size={16} color="var(--coral)" />
           <span className="mobile-streak-label">Streak:</span>
           <strong className="font-mono">{streakStats.currentStreak}d</strong>
         </div>
         <div className="mobile-streak-divider" aria-hidden="true" />
         <div className="mobile-streak-stat">
-          <Trophy size={15} color="#D69E2E" />
+          <Trophy size={15} color="var(--yellow)" />
           <span className="mobile-streak-label">Best:</span>
           <strong className="font-mono">{streakStats.bestStreak}d</strong>
         </div>
         {currentDayFocusMinutes > 0 ? (
           <div className="mobile-streak-target font-mono">{currentDayFocusMinutes}m focus</div>
         ) : (
-          <div className="mobile-streak-target">≥ 80% target</div>
+          <div className="mobile-streak-target">≥ {streakThreshold}% target</div>
         )}
       </div>
 
@@ -238,7 +238,14 @@ export default function TodayView() {
           {isTodaySelected && (nowTask || nextTask) && !isCurrentDayRestDay && (
             <div className="card now-next-banner">
               <div className="now-next-info">
-                <span className="badge-pill" style={{ backgroundColor: nowTask ? 'var(--teal)' : 'var(--yellow)', color: '#243B53' }}>
+                <span
+                  className="badge-pill"
+                  style={{
+                    backgroundColor: nowTask ? 'var(--teal)' : 'var(--yellow)',
+                    color: nowTask ? '#FFFFFF' : '#1E293B',
+                    borderColor: 'transparent',
+                  }}
+                >
                   <Clock size={11} />
                   <span>{nowTask ? 'Happening Now' : 'Up Next'}</span>
                 </span>
@@ -369,20 +376,43 @@ export default function TodayView() {
                 <p className="empty-state-desc" style={{ marginBottom: '14px' }}>
                   Start building your routine by adding tasks for this date, weekdays, or the whole week.
                 </p>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={handleOpenAddModal}
-                  style={{ fontSize: '0.88rem', padding: '8px 18px' }}
-                >
-                  <Plus size={16} strokeWidth={2.5} />
-                  <span>Add Your First Task</span>
-                </button>
+                <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={handleOpenAddModal}
+                    style={{ fontSize: '0.88rem', padding: '8px 18px' }}
+                  >
+                    <Plus size={16} strokeWidth={2.5} />
+                    <span>Add Your First Task</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => openTimetableEditor('today')}
+                    style={{ fontSize: '0.88rem', padding: '8px 18px' }}
+                  >
+                    <SlidersHorizontal size={16} />
+                    <span>Edit Schedule</span>
+                  </button>
+                </div>
               </div>
             ) : filteredTasks.length === 0 ? (
               <div className="empty-state-box" style={{ padding: '24px' }}>
                 <p className="empty-state-title" style={{ fontSize: '0.95rem' }}>No matching tasks</p>
-                <p className="empty-state-desc">Try clearing the search or category filter.</p>
+                <p className="empty-state-desc" style={{ marginBottom: '12px' }}>Try clearing the search or category filter.</p>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => {
+                    setStatusFilter('all');
+                    setCategoryFilter('all');
+                    setSearchQuery('');
+                  }}
+                  style={{ fontSize: '0.84rem', padding: '6px 14px' }}
+                >
+                  Clear Filters
+                </button>
               </div>
             ) : (
               filteredTasks.map((task) => (
@@ -412,8 +442,8 @@ export default function TodayView() {
           <div className="card streak-card desktop-streak-card">
             <div className="streak-card-inner">
               <div>
-                <span className="badge-pill" style={{ backgroundColor: 'var(--yellow)', color: '#243B53', marginBottom: '8px' }}>
-                  <Flame size={12} color="#E9786A" />
+                <span className="badge-pill" style={{ backgroundColor: 'var(--yellow-light)', color: 'var(--text-primary)', marginBottom: '8px' }}>
+                  <Flame size={12} color="var(--coral)" />
                   Streak System
                 </span>
                 <div style={{ fontSize: '0.85rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--text-secondary)' }}>
@@ -429,7 +459,7 @@ export default function TodayView() {
                   Best Record
                 </div>
                 <div className="font-mono" style={{ fontSize: '1.4rem', fontWeight: 900, color: 'var(--text-primary)' }}>
-                  <Trophy size={16} style={{ display: 'inline', verticalAlign: '-2px', marginRight: '4px', color: '#D69E2E' }} />
+                  <Trophy size={16} style={{ display: 'inline', verticalAlign: '-2px', marginRight: '4px', color: 'var(--yellow)' }} />
                   {streakStats.bestStreak}
                 </div>
               </div>

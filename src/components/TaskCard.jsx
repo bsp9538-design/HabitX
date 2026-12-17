@@ -149,7 +149,7 @@ function TaskCard({
                 className="badge-pill font-mono task-streak-pill"
                 title={`Current task streak: ${streak} ${streak === 1 ? 'day' : 'days'}`}
               >
-                <Flame size={11} color="#E9786A" />
+                <Flame size={11} color="var(--coral)" />
                 <span>{streak}d</span>
               </span>
             )}
@@ -186,7 +186,7 @@ function TaskCard({
             {task.isCustom && (
               <span
                 className="badge-pill"
-                style={{ backgroundColor: 'var(--yellow-light)', color: '#243B53' }}
+                style={{ backgroundColor: 'var(--yellow-light)', color: 'var(--text-primary)' }}
               >
                 Custom
               </span>

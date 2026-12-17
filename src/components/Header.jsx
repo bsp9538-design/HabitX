@@ -4,13 +4,22 @@ import { useHabitix } from '../context/useHabitix';
 import { formatDisplayDate, getTodayISO } from '../utils/dateUtils';
 
 export default function Header() {
-  const { theme, toggleTheme, isInstallable, installPwa } = useHabitix();
+  const { theme, toggleTheme, isInstallable, installPwa, setActiveTab, goToToday } = useHabitix();
   const todayFormatted = formatDisplayDate(getTodayISO());
 
   return (
     <header className="habitix-header" role="banner">
       <div className="header-inner">
-        <div className="brand-section">
+        <button
+          type="button"
+          className="brand-home-btn"
+          onClick={() => {
+            goToToday();
+            setActiveTab('today');
+          }}
+          title="Jump to Today"
+          aria-label="Habitix home — Jump to Today"
+        >
           <div className="brand-icon" aria-hidden="true">
             H
           </div>
@@ -18,7 +27,7 @@ export default function Header() {
             <h1 className="brand-title">Habitix</h1>
             <p className="brand-tagline">Build habits. Build yourself.</p>
           </div>
-        </div>
+        </button>
 
         <div className="header-controls">
           <div className="header-date-badge font-mono" title="Today's Date">

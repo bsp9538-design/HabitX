@@ -6,8 +6,10 @@ import { formatShortDate, getDayIndex, getDayName } from '../utils/dateUtils';
 import ScheduleScopeSelector from './ScheduleScopeSelector';
 import EditApplyScopeSelector from './EditApplyScopeSelector';
 import TaskExtrasFields from './TaskExtrasFields';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 function AddTaskForm({ onClose, onSave, onSaveRecurring, initialData, selectedDate }) {
+  useEscapeKey(true, onClose);
   const { allCategories } = useHabitix();
   const isEditing = Boolean(initialData);
   const currentDayKey = selectedDate ? (DAY_KEYS[getDayIndex(selectedDate)] || 'monday') : 'monday';

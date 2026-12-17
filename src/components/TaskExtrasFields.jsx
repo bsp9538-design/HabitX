@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Plus, X, ChevronDown, ChevronUp, FileText } from 'lucide-react';
 
 export default function TaskExtrasFields({
   notes,
@@ -8,6 +8,7 @@ export default function TaskExtrasFields({
   onChangeSubtasks,
 }) {
   const [newSubtask, setNewSubtask] = useState('');
+  const [isOpen, setIsOpen] = useState(() => Boolean(notes?.trim()) || subtasks.length > 0);
 
   const handleAddSubtask = () => {
     const trimmed = newSubtask.trim();
@@ -26,12 +27,48 @@ export default function TaskExtrasFields({
     onChangeSubtasks(subtasks.filter((s) => s.id !== id));
   };
 
+  if (!isOpen) {
+    return (
+      <div className="form-group">
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={() => setIsOpen(true)}
+          style={{
+            justifyContent: 'space-between',
+            width: '100%',
+            minHeight: '42px',
+            padding: '8px 12px',
+            fontSize: '0.84rem',
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+            <FileText size={15} />
+            <span>Add Notes &amp; Subtasks (Optional)</span>
+          </span>
+          <ChevronDown size={15} />
+        </button>
+      </div>
+    );
+  }
+
   return (
     <>
       <div className="form-group">
-        <label className="form-label" htmlFor="task-notes-input">
-          Notes (Optional)
-        </label>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+          <label className="form-label" htmlFor="task-notes-input" style={{ marginBottom: 0 }}>
+            Notes (Optional)
+          </label>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => setIsOpen(false)}
+            style={{ minHeight: '26px', padding: '2px 8px', fontSize: '0.72rem', boxShadow: 'none' }}
+          >
+            <ChevronUp size={13} />
+            <span>Hide</span>
+          </button>
+        </div>
         <textarea
           id="task-notes-input"
           className="form-input task-notes-textarea"
@@ -48,12 +85,12 @@ export default function TaskExtrasFields({
           Subtasks / Mini-Checklist (Optional)
         </label>
 
-        <div style={{ display: 'flex', gap: '8px' }}>
+        <div style={{ display: 'flex', gap: '8px', minWidth: 0 }}>
           <input
             id="subtask-add-input"
             type="text"
             className="form-input"
-            style={{ flex: 1 }}
+            style={{ flex: 1, minWidth: 0 }}
             placeholder="Add a step (e.g. Warm-up 10 min)"
             value={newSubtask}
             onChange={(e) => setNewSubtask(e.target.value)}
@@ -70,7 +107,7 @@ export default function TaskExtrasFields({
             className="btn-secondary"
             onClick={handleAddSubtask}
             aria-label="Add subtask"
-            style={{ padding: '0 12px' }}
+            style={{ padding: '0 12px', flexShrink: 0 }}
           >
             <Plus size={16} />
           </button>

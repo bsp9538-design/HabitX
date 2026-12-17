@@ -15,12 +15,13 @@ import {
   Share2,
   Copy,
   Link,
+  Keyboard,
 } from 'lucide-react';
 import { useHabitix } from '../context/useHabitix';
 import ResetConfirmModal from './ResetConfirmModal';
 import { exportDataAsJSON, encodeSyncPayload } from '../utils/storage';
 
-const CATEGORY_COLOR_SWATCHES = ['#62B6B7', '#E9786A', '#F6D97A', '#805AD5', '#3182CE', '#2F855A', '#D53F8C'];
+const CATEGORY_COLOR_SWATCHES = ['#6366F1', '#10B981', '#F43F5E', '#F59E0B', '#8B5CF6', '#0EA5E9', '#EC4899'];
 
 export default function SettingsView() {
   const {
@@ -50,7 +51,7 @@ export default function SettingsView() {
   const [importStatus, setImportStatus] = useState('');
   const [newCatName, setNewCatName] = useState('');
   const [newCatIcon, setNewCatIcon] = useState('✨');
-  const [newCatAccent, setNewCatAccent] = useState('#62B6B7');
+  const [newCatAccent, setNewCatAccent] = useState('#6366F1');
   const [syncInput, setSyncInput] = useState('');
   const fileInputRef = useRef(null);
 
@@ -173,7 +174,7 @@ export default function SettingsView() {
           <div className="settings-info-col">
             <span className="settings-item-title">App Theme</span>
             <span className="settings-item-desc">
-              Currently using <strong>{theme === 'light' ? 'Light Habitix (Teal + Coral)' : 'Dark Slate'}</strong> theme
+              Currently using <strong>{theme === 'light' ? 'Porcelain Studio (Light)' : 'Midnight Bento (Dark)'}</strong> theme
             </span>
           </div>
 
@@ -561,6 +562,56 @@ export default function SettingsView() {
             <Trash2 size={16} />
             <span>Reset All</span>
           </button>
+        </div>
+      </div>
+
+      {/* Keyboard Shortcuts Card */}
+      <div className="card" style={{ marginBottom: '20px' }}>
+        <h3 style={{ fontSize: '1.05rem', fontWeight: 900, textTransform: 'uppercase', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <Keyboard size={18} />
+          <span>Keyboard Shortcuts</span>
+        </h3>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '10px' }}>
+          {[
+            { keys: '1 – 4', label: 'Switch Today / Week / Progress / Settings' },
+            { keys: 'T', label: 'Jump to Today' },
+            { keys: '← / →', label: 'Previous / Next day' },
+            { keys: 'Space', label: 'Start / Pause Pomodoro timer' },
+            { keys: 'Esc', label: 'Close open modal dialog' },
+          ].map((item) => (
+            <div
+              key={item.keys}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '10px',
+                padding: '10px 12px',
+                backgroundColor: 'var(--bg-subtle)',
+                borderRadius: 'var(--radius-sm)',
+                border: '1px solid var(--border-neutral)',
+              }}
+            >
+              <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                {item.label}
+              </span>
+              <kbd
+                className="font-mono"
+                style={{
+                  fontSize: '0.75rem',
+                  fontWeight: 700,
+                  padding: '3px 8px',
+                  borderRadius: '6px',
+                  backgroundColor: 'var(--bg-card)',
+                  border: '1px solid var(--border-neutral)',
+                  color: 'var(--text-primary)',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {item.keys}
+              </kbd>
+            </div>
+          ))}
         </div>
       </div>
 

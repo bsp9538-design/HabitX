@@ -5,6 +5,10 @@ import { useHabitix } from '../context/useHabitix';
 export default function ProgressBar() {
   const { currentDayProgress, isCurrentDayRestDay, streakThreshold } = useHabitix();
   const { completed, total, percentage, qualified } = currentDayProgress;
+  const clampedPercentage = Math.min(100, Math.max(0, percentage));
+  const ringRadius = 15;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference * (1 - clampedPercentage / 100);
 
   return (
     <div className="card progress-card card-teal-edge" aria-label="Daily Progress">
@@ -13,8 +17,37 @@ export default function ProgressBar() {
           <Target size={16} />
           <span>Daily Progress</span>
         </div>
-        <div className="progress-pct-display font-mono">
-          {percentage}%
+        <div className="progress-ring-wrap">
+          <svg
+            className="progress-ring-svg"
+            width="38"
+            height="38"
+            viewBox="0 0 38 38"
+            aria-hidden="true"
+          >
+            <circle
+              className="progress-ring-track"
+              cx="19"
+              cy="19"
+              r={ringRadius}
+              fill="none"
+              strokeWidth="4"
+            />
+            <circle
+              className={`progress-ring-fill${qualified ? ' qualified' : ''}`}
+              cx="19"
+              cy="19"
+              r={ringRadius}
+              fill="none"
+              strokeWidth="4"
+              strokeDasharray={ringCircumference}
+              strokeDashoffset={ringOffset}
+              strokeLinecap="round"
+            />
+          </svg>
+          <div className="progress-pct-display font-mono">
+            {percentage}%
+          </div>
         </div>
       </div>
 
@@ -45,7 +78,7 @@ export default function ProgressBar() {
           </div>
         ) : qualified ? (
           <div className="streak-goal-banner">
-            <Flame size={14} color="#E9786A" />
+            <Flame size={14} color="var(--coral)" />
             <span>Streak Goal Achieved (≥ {streakThreshold}%)</span>
           </div>
         ) : total > 0 ? (

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { AlertTriangle, X, Trash2, RotateCcw } from 'lucide-react';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 export default function ResetConfirmModal({
   isOpen,
@@ -12,6 +13,13 @@ export default function ResetConfirmModal({
   isDestructive = true,
 }) {
   const [typedInput, setTypedInput] = useState('');
+
+  const handleClose = () => {
+    setTypedInput('');
+    onClose();
+  };
+
+  useEscapeKey(isOpen, handleClose);
 
   if (!isOpen) return null;
 
@@ -26,16 +34,11 @@ export default function ResetConfirmModal({
     }
   };
 
-  const handleClose = () => {
-    setTypedInput('');
-    onClose();
-  };
-
   return (
     <div className="modal-backdrop" onClick={handleClose} role="dialog" aria-modal="true">
       <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header-row">
-          <div style={{ display: 'flex', alignItem: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <AlertTriangle size={24} color={isDestructive ? 'var(--coral)' : 'var(--yellow)'} />
             <h3 className="modal-title">{title}</h3>
           </div>

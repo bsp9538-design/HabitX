@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { HabitixProvider } from './context/HabitixContext';
 import { useHabitix } from './context/useHabitix';
 import Header from './components/Header';
@@ -13,6 +13,9 @@ import './App.css';
 function MainContent() {
   const {
     activeTab,
+    setActiveTab,
+    goToToday,
+    changeDateByDays,
     isTimetableEditorOpen,
     editorReturnTab,
     closeTimetableEditor,
@@ -22,6 +25,49 @@ function MainContent() {
     acceptPendingSync,
     dismissPendingSync,
   } = useHabitix();
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if (isTimetableEditorOpen) return;
+
+      const target = e.target;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"], .modal-overlay, .modal-backdrop')) {
+        return;
+      }
+
+      const tabMap = {
+        '1': 'today',
+        '2': 'week',
+        '3': 'progress',
+        '4': 'settings',
+      };
+
+      if (tabMap[e.key]) {
+        e.preventDefault();
+        setActiveTab(tabMap[e.key]);
+        return;
+      }
+
+      if (e.key === 't' || e.key === 'T') {
+        e.preventDefault();
+        goToToday();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        changeDateByDays(-1);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        changeDateByDays(1);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isTimetableEditorOpen, setActiveTab, goToToday, changeDateByDays]);
 
   return (
     <div className="app-wrapper">

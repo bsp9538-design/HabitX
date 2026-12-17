@@ -256,7 +256,7 @@ export function HabitixProvider({ children }) {
                 particleCount: 50,
                 spread: 60,
                 origin: { y: 0.7 },
-                colors: ['#62B6B7', '#E9786A', '#F6D97A', '#243B53'],
+                colors: ['#6366F1', '#10B981', '#FBBF24', '#F43F5E'],
               });
             } catch {
               // Ignore if canvas confetti is not supported
@@ -485,9 +485,9 @@ export function HabitixProvider({ children }) {
         id: `cat_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
         label: trimmed,
         icon: icon?.trim() || '✨',
-        accent: accent || '#62B6B7',
-        badgeBg: '#E6F6F6',
-        badgeText: '#243B53',
+        accent: accent || '#6366F1',
+        badgeBg: '#EEF2FF',
+        badgeText: '#0F172A',
         isUserCategory: true,
       };
       setCustomCategories((prev) => {

@@ -7,6 +7,7 @@ import { detectTimeConflicts } from '../utils/timeUtils';
 import ScheduleScopeSelector from './ScheduleScopeSelector';
 import EditApplyScopeSelector from './EditApplyScopeSelector';
 import TaskExtrasFields from './TaskExtrasFields';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 function formatMatchedHint(dayKeys, fallback) {
   if (!dayKeys || dayKeys.length === 0) return fallback;
@@ -26,6 +27,7 @@ function EditTimetableForm({
   customTimetable,
 }) {
   const { allCategories } = useHabitix();
+  useEscapeKey(true, onClose);
   const isEditing = Boolean(initialData);
   const initialDayKey = initialData?.dayKey || defaultDayKey || 'monday';
 

@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { ChevronLeft, ChevronRight, Flame, ArrowRight, Coffee, Target } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Flame, ArrowRight, Coffee, Target, RotateCcw } from 'lucide-react';
 import { useHabitix } from '../context/useHabitix';
 import { getWeekDaysForDate, addDays, formatShortDate } from '../utils/dateUtils';
 import { calculateDayProgress, calculateWeeklyGoalProgress } from '../utils/storage';
@@ -8,6 +8,7 @@ export default function WeekView() {
   const {
     selectedDate,
     setSelectedDate,
+    goToToday,
     setActiveTab,
     records,
     customTimetable,
@@ -27,6 +28,7 @@ export default function WeekView() {
   );
   const startDay = weekDays[0];
   const endDay = weekDays[6];
+  const isCurrentWeekDisplayed = weekDays.some((d) => d.isToday);
 
   // Calculate stats for all 7 days
   const daysWithStats = useMemo(
@@ -73,6 +75,17 @@ export default function WeekView() {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            {!isCurrentWeekDisplayed && (
+              <button
+                type="button"
+                className="btn-secondary btn-today-shortcut"
+                onClick={goToToday}
+                title="Jump to current week"
+              >
+                <RotateCcw size={14} />
+                <span>This Week</span>
+              </button>
+            )}
             <button
               type="button"
               className="btn-icon btn-secondary"
@@ -145,9 +158,25 @@ export default function WeekView() {
             >
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '6px' }}>
-                  <h3 style={{ fontSize: '1.1rem', fontWeight: 900, textTransform: 'uppercase' }}>
-                    {day.shortName}
-                  </h3>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <h3 style={{ fontSize: '1.1rem', fontWeight: 900, textTransform: 'uppercase' }}>
+                      {day.shortName}
+                    </h3>
+                    {day.isToday && (
+                      <span
+                        className="badge-pill"
+                        style={{
+                          padding: '2px 7px',
+                          fontSize: '0.65rem',
+                          backgroundColor: 'var(--teal-light)',
+                          color: 'var(--teal)',
+                          borderColor: 'transparent',
+                        }}
+                      >
+                        Today
+                      </span>
+                    )}
+                  </div>
                   <span className="font-mono" style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 700 }}>
                     {formatShortDate(day.dateStr)}
                   </span>
@@ -178,8 +207,8 @@ export default function WeekView() {
                     Rest Day
                   </span>
                 ) : day.qualified ? (
-                  <span className="badge-pill" style={{ backgroundColor: 'var(--yellow)', color: '#243B53' }}>
-                    <Flame size={12} color="#E9786A" />
+                  <span className="badge-pill" style={{ backgroundColor: 'var(--yellow-light)', color: 'var(--text-primary)', borderColor: 'var(--yellow)' }}>
+                    <Flame size={12} color="var(--coral)" />
                     Streak Met
                   </span>
                 ) : (
@@ -224,7 +253,7 @@ export default function WeekView() {
                       className="progress-bar-fill"
                       style={{
                         width: `${goal.percentage}%`,
-                        backgroundColor: goal.achieved ? 'var(--yellow)' : 'var(--teal)',
+                        background: goal.achieved ? 'var(--yellow)' : 'var(--teal)',
                       }}
                     />
                   </div>
