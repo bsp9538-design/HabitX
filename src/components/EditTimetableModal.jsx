@@ -1,16 +1,91 @@
-import React, { useState } from 'react';
-import { X, Check, PlusCircle } from 'lucide-react';
-import { CATEGORIES, DAY_CONFIGS } from '../data/timetable';
+import React, { useState, useMemo } from 'react';
+import { X, Check, PlusCircle, Trash2, AlertTriangle } from 'lucide-react';
+import { DAY_CONFIGS, ALL_WEEK_DAYS } from '../data/timetable';
+import { useHabitix } from '../context/useHabitix';
+import { getLinkedDayKeys, getMatchingTaskDayKeys } from '../utils/storage';
+import { detectTimeConflicts } from '../utils/timeUtils';
+import ScheduleScopeSelector from './ScheduleScopeSelector';
+import EditApplyScopeSelector from './EditApplyScopeSelector';
+import TaskExtrasFields from './TaskExtrasFields';
 
-function EditTimetableForm({ onClose, onSave, initialData, defaultDayKey }) {
-  const [dayKey, setDayKey] = useState(defaultDayKey || 'monday');
+function formatMatchedHint(dayKeys, fallback) {
+  if (!dayKeys || dayKeys.length === 0) return fallback;
+  const shorts = DAY_CONFIGS
+    .filter((d) => dayKeys.includes(d.key))
+    .map((d) => d.short);
+  return `Updates matching task on ${shorts.join(', ')} (${shorts.length} ${shorts.length === 1 ? 'day' : 'days'})`;
+}
+
+function EditTimetableForm({
+  onClose,
+  onSave,
+  onDeleteGroup,
+  initialData,
+  defaultDayKey,
+  defaultDays,
+  customTimetable,
+}) {
+  const { allCategories } = useHabitix();
+  const isEditing = Boolean(initialData);
+  const initialDayKey = initialData?.dayKey || defaultDayKey || 'monday';
+
+  const [selectedDays, setSelectedDays] = useState(
+    defaultDays || (defaultDayKey ? [defaultDayKey] : [...ALL_WEEK_DAYS])
+  );
   const [title, setTitle] = useState(initialData?.title || '');
-  const [startTime, setStartTime] = useState(initialData?.startTime || initialData?.time || '');
+  const [startTime, setStartTime] = useState(
+    initialData?.startTime ?? (initialData?.time && initialData.time !== 'Anytime' ? initialData.time : '')
+  );
   const [endTime, setEndTime] = useState(initialData?.endTime || '');
   const [category, setCategory] = useState(initialData?.category || 'coding');
+  const [notes, setNotes] = useState(initialData?.notes || '');
+  const [subtasks, setSubtasks] = useState(initialData?.subtasks || []);
+  const [editScope, setEditScope] = useState('single');
   const [error, setError] = useState('');
 
-  const isEditing = Boolean(initialData);
+  const linkedDayKeys = isEditing ? getLinkedDayKeys(customTimetable, initialData) : [];
+  const hasLinkedDays = linkedDayKeys.length > 1;
+  const currentDayLabel = DAY_CONFIGS.find((d) => d.key === initialDayKey)?.label || initialDayKey;
+
+  const all7MatchedKeys = useMemo(
+    () => (isEditing ? getMatchingTaskDayKeys(customTimetable, initialDayKey, initialData, 'all_7_days') : []),
+    [isEditing, customTimetable, initialDayKey, initialData]
+  );
+  const weekdaysMatchedKeys = useMemo(
+    () => (isEditing ? getMatchingTaskDayKeys(customTimetable, initialDayKey, initialData, 'weekdays_only') : []),
+    [isEditing, customTimetable, initialDayKey, initialData]
+  );
+
+  // Live overlap check on target day(s)
+  const conflictWarning = useMemo(() => {
+    if (!customTimetable || !startTime.trim() || !endTime.trim()) return '';
+    const checkDays = isEditing
+      ? (editScope === 'single'
+          ? [initialDayKey]
+          : editScope === 'weekdays_only'
+          ? weekdaysMatchedKeys
+          : all7MatchedKeys)
+      : selectedDays;
+
+    const draftTask = {
+      id: initialData?.id || '__draft__',
+      title: title.trim() || 'This task',
+      startTime: startTime.trim(),
+      endTime: endTime.trim(),
+    };
+
+    for (const dk of checkDays) {
+      const existing = (customTimetable[dk] || []).filter((t) => t.id !== initialData?.id);
+      const { pairs } = detectTimeConflicts([...existing, draftTask]);
+      const overlap = pairs.find((p) => p.a.id === draftTask.id || p.b.id === draftTask.id);
+      if (overlap) {
+        const other = overlap.a.id === draftTask.id ? overlap.b : overlap.a;
+        const dayLabel = DAY_CONFIGS.find((d) => d.key === dk)?.short || dk;
+        return `Overlaps with "${other.title}" (${other.time}) on ${dayLabel}`;
+      }
+    }
+    return '';
+  }, [customTimetable, startTime, endTime, title, isEditing, editScope, initialDayKey, all7MatchedKeys, weekdaysMatchedKeys, selectedDays, initialData]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -19,14 +94,23 @@ function EditTimetableForm({ onClose, onSave, initialData, defaultDayKey }) {
       return;
     }
 
+    if (!isEditing && selectedDays.length === 0) {
+      setError('Please select at least one day of the week');
+      return;
+    }
+
     onSave({
-      dayKey,
+      dayKey: initialDayKey,
+      dayKeys: selectedDays,
       taskId: initialData?.id,
+      scope: isEditing ? editScope : 'single',
       taskData: {
         title: title.trim(),
         startTime: startTime.trim(),
         endTime: endTime.trim(),
         category,
+        notes: notes.trim(),
+        subtasks,
       },
     });
     onClose();
@@ -51,41 +135,17 @@ function EditTimetableForm({ onClose, onSave, initialData, defaultDayKey }) {
 
         <form onSubmit={handleSubmit}>
           {error && (
-            <div
-              style={{
-                backgroundColor: 'var(--coral-light)',
-                color: 'var(--coral)',
-                padding: '8px 12px',
-                borderRadius: 'var(--radius-md)',
-                marginBottom: '14px',
-                border: '1.5px solid var(--coral)',
-                fontWeight: 700,
-                fontSize: '0.85rem',
-              }}
-            >
+            <div className="form-error-banner" role="alert">
               {error}
             </div>
           )}
 
-          {/* Day selection */}
-          <div className="form-group">
-            <label className="form-label" htmlFor="timetable-day-select">
-              Day of the Week *
-            </label>
-            <select
-              id="timetable-day-select"
-              className="form-select"
-              value={dayKey}
-              onChange={(e) => setDayKey(e.target.value)}
-              disabled={isEditing} // keep day fixed when editing existing task
-            >
-              {DAY_CONFIGS.map((day) => (
-                <option key={day.key} value={day.key}>
-                  {day.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          {conflictWarning && (
+            <div className="form-warning-banner" role="status">
+              <AlertTriangle size={15} />
+              <span>{conflictWarning}</span>
+            </div>
+          )}
 
           {/* Task Name */}
           <div className="form-group">
@@ -96,7 +156,7 @@ function EditTimetableForm({ onClose, onSave, initialData, defaultDayKey }) {
               id="timetable-task-name"
               type="text"
               className="form-input"
-              placeholder="e.g. Coding Practice or College Lecture"
+              placeholder="e.g. Coding Practice or Gym Workout"
               value={title}
               onChange={(e) => {
                 setTitle(e.target.value);
@@ -108,7 +168,7 @@ function EditTimetableForm({ onClose, onSave, initialData, defaultDayKey }) {
           </div>
 
           {/* Start Time & End Time in 2 columns */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+          <div className="form-time-grid">
             <div className="form-group">
               <label className="form-label" htmlFor="timetable-start-time">
                 Start Time
@@ -151,7 +211,7 @@ function EditTimetableForm({ onClose, onSave, initialData, defaultDayKey }) {
               value={category}
               onChange={(e) => setCategory(e.target.value)}
             >
-              {Object.values(CATEGORIES).map((cat) => (
+              {Object.values(allCategories).map((cat) => (
                 <option key={cat.id} value={cat.id}>
                   {cat.icon} {cat.label}
                 </option>
@@ -159,14 +219,68 @@ function EditTimetableForm({ onClose, onSave, initialData, defaultDayKey }) {
             </select>
           </div>
 
-          <div className="modal-footer-actions">
-            <button type="button" className="btn-secondary" onClick={onClose}>
-              Cancel
-            </button>
-            <button type="submit" className="btn-primary">
-              {isEditing ? <Check size={16} /> : <PlusCircle size={16} />}
-              <span>{isEditing ? 'Save Changes' : 'Add to Schedule'}</span>
-            </button>
+          <TaskExtrasFields
+            notes={notes}
+            onChangeNotes={setNotes}
+            subtasks={subtasks}
+            onChangeSubtasks={setSubtasks}
+          />
+
+          {/* Day selection (Add mode: presets; Edit mode: Only This Day / All 7 Days / Weekdays Only) */}
+          {!isEditing ? (
+            <ScheduleScopeSelector
+              selectedDays={selectedDays}
+              onChangeDays={(next) => {
+                setSelectedDays(next);
+                if (error) setError('');
+              }}
+              allowOneOffDate={false}
+            />
+          ) : (
+            <EditApplyScopeSelector
+              scope={editScope}
+              onChangeScope={setEditScope}
+              dayLabel={currentDayLabel}
+              allDaysHint={formatMatchedHint(
+                all7MatchedKeys,
+                'Apply to Monday–Sunday where this task exists'
+              )}
+              weekdaysHint={formatMatchedHint(
+                weekdaysMatchedKeys,
+                'Apply to Monday–Friday (excludes Sat & Sun)'
+              )}
+            />
+          )}
+
+          <div
+            className="modal-footer-actions"
+            style={{ justifyContent: hasLinkedDays && onDeleteGroup ? 'space-between' : 'flex-end' }}
+          >
+            {hasLinkedDays && onDeleteGroup && (
+              <button
+                type="button"
+                className="btn-destructive"
+                onClick={() => {
+                  onDeleteGroup(initialDayKey, initialData.id);
+                  onClose();
+                }}
+                style={{ fontSize: '0.82rem', padding: '8px 12px' }}
+                title="Remove this task from all linked days"
+              >
+                <Trash2 size={15} />
+                <span>Delete All Linked</span>
+              </button>
+            )}
+
+            <div className="modal-footer-btn-group">
+              <button type="button" className="btn-secondary" onClick={onClose}>
+                Cancel
+              </button>
+              <button type="submit" className="btn-primary">
+                {isEditing ? <Check size={16} /> : <PlusCircle size={16} />}
+                <span>{isEditing ? 'Save Changes' : 'Add to Schedule'}</span>
+              </button>
+            </div>
           </div>
         </form>
       </div>
@@ -178,8 +292,11 @@ export default function EditTimetableModal({
   isOpen,
   onClose,
   onSave,
+  onDeleteGroup,
   initialData,
   defaultDayKey = 'monday',
+  defaultDays = null,
+  customTimetable = null,
 }) {
   if (!isOpen) return null;
   return (
@@ -187,8 +304,11 @@ export default function EditTimetableModal({
       key={initialData?.id || defaultDayKey || 'new_timetable_task'}
       onClose={onClose}
       onSave={onSave}
+      onDeleteGroup={onDeleteGroup}
       initialData={initialData}
       defaultDayKey={defaultDayKey}
+      defaultDays={defaultDays}
+      customTimetable={customTimetable}
     />
   );
 }

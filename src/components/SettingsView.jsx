@@ -10,11 +10,17 @@ import {
   Smartphone,
   Calendar,
   ChevronRight,
+  Tag,
+  Plus,
+  Share2,
+  Copy,
+  Link,
 } from 'lucide-react';
 import { useHabitix } from '../context/useHabitix';
 import ResetConfirmModal from './ResetConfirmModal';
-import EditTasksView from './EditTasksView';
-import { exportDataAsJSON } from '../utils/storage';
+import { exportDataAsJSON, encodeSyncPayload } from '../utils/storage';
+
+const CATEGORY_COLOR_SWATCHES = ['#62B6B7', '#E9786A', '#F6D97A', '#805AD5', '#3182CE', '#2F855A', '#D53F8C'];
 
 export default function SettingsView() {
   const {
@@ -22,15 +28,80 @@ export default function SettingsView() {
     toggleTheme,
     notificationsEnabled,
     toggleNotifications,
+    reminderPrefs,
+    updateReminderPrefs,
+    streakThreshold,
+    updateStreakThreshold,
+    effectsPrefs,
+    updateEffectsPrefs,
+    sendTestNotification,
+    customCategories,
+    addCustomCategory,
+    deleteCustomCategory,
     resetAllData,
     importBackup,
+    importSyncCode,
     installPwa,
+    openTimetableEditor,
+    showFeedback,
   } = useHabitix();
 
-  const [isEditingTasks, setIsEditingTasks] = useState(false);
   const [isResetAllModalOpen, setIsResetAllModalOpen] = useState(false);
   const [importStatus, setImportStatus] = useState('');
+  const [newCatName, setNewCatName] = useState('');
+  const [newCatIcon, setNewCatIcon] = useState('✨');
+  const [newCatAccent, setNewCatAccent] = useState('#62B6B7');
+  const [syncInput, setSyncInput] = useState('');
   const fileInputRef = useRef(null);
+
+  const handleCreateCategory = (e) => {
+    e.preventDefault();
+    if (!newCatName.trim()) return;
+    addCustomCategory({
+      label: newCatName.trim(),
+      icon: newCatIcon.trim() || '✨',
+      accent: newCatAccent,
+    });
+    setNewCatName('');
+    setNewCatIcon('✨');
+  };
+
+  const handleCopySyncCode = async () => {
+    try {
+      const code = encodeSyncPayload();
+      await navigator.clipboard.writeText(code);
+      showFeedback('Sync code copied to clipboard!');
+    } catch {
+      showFeedback('Could not access clipboard', 'error');
+    }
+  };
+
+  const handleCopySyncLink = async () => {
+    try {
+      const code = encodeSyncPayload();
+      const url = `${window.location.origin}${window.location.pathname}#sync=${encodeURIComponent(code)}`;
+      await navigator.clipboard.writeText(url);
+      showFeedback('Shareable sync link copied!');
+    } catch {
+      showFeedback('Could not copy sync link', 'error');
+    }
+  };
+
+  const handleImportSyncCode = (e) => {
+    e.preventDefault();
+    if (!syncInput.trim()) return;
+    try {
+      const raw = syncInput.trim();
+      const code = raw.includes('#sync=') ? decodeURIComponent(raw.split('#sync=')[1]) : raw;
+      importSyncCode(code);
+      setSyncInput('');
+      setImportStatus('Synced data imported successfully!');
+      setTimeout(() => setImportStatus(''), 4000);
+    } catch {
+      setImportStatus('Invalid sync code. Please check and try again.');
+      setTimeout(() => setImportStatus(''), 4000);
+    }
+  };
 
   const handleExportData = () => {
     const jsonStr = exportDataAsJSON();
@@ -64,11 +135,6 @@ export default function SettingsView() {
     e.target.value = '';
   };
 
-  // If user clicked "Edit Tasks", show the dedicated in-settings editor
-  if (isEditingTasks) {
-    return <EditTasksView onBack={() => setIsEditingTasks(false)} />;
-  }
-
   return (
     <div className="settings-view-wrapper">
       {/* 1. Custom Timetable & Schedule Section */}
@@ -80,14 +146,14 @@ export default function SettingsView() {
               <span>Edit Tasks & Timetable</span>
             </h3>
             <span className="settings-item-desc">
-              Customize your recurring daily routine for Monday through Sunday. Change task names, start & end times, categories, or reorder tasks.
+              Customize your recurring daily routine for Monday through Sunday. Add tasks for all week, weekdays (Mon–Fri), or separate days.
             </span>
           </div>
 
           <button
             type="button"
             className="btn-primary"
-            onClick={() => setIsEditingTasks(true)}
+            onClick={() => openTimetableEditor('settings')}
             style={{ padding: '10px 20px', fontSize: '0.92rem' }}
           >
             <span>Edit Tasks</span>
@@ -136,29 +202,201 @@ export default function SettingsView() {
           <div className="settings-info-col">
             <span className="settings-item-title">Browser Notifications</span>
             <span className="settings-item-desc">
-              Get timely routine alerts and streak motivational reminders
+              Get upcoming task alerts and streak reminders before 8:00 PM
             </span>
           </div>
 
-          <button
-            type="button"
-            className={notificationsEnabled ? 'btn-primary' : 'btn-secondary'}
-            onClick={toggleNotifications}
-            style={{ minWidth: '130px' }}
-          >
-            {notificationsEnabled ? (
-              <>
-                <Bell size={16} />
-                <span>Enabled</span>
-              </>
-            ) : (
-              <>
-                <BellOff size={16} />
-                <span>Disabled</span>
-              </>
-            )}
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className={notificationsEnabled ? 'btn-primary' : 'btn-secondary'}
+              onClick={toggleNotifications}
+              style={{ minWidth: '130px' }}
+            >
+              {notificationsEnabled ? (
+                <>
+                  <Bell size={16} />
+                  <span>Enabled</span>
+                </>
+              ) : (
+                <>
+                  <BellOff size={16} />
+                  <span>Disabled</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={sendTestNotification}
+              style={{ fontSize: '0.82rem', padding: '8px 12px' }}
+            >
+              Test Alert
+            </button>
+          </div>
         </div>
+
+        {/* Reminder Timing */}
+        {notificationsEnabled && (
+          <>
+            <div className="settings-row">
+              <div className="settings-info-col">
+                <span className="settings-item-title">Task Reminder Timing</span>
+                <span className="settings-item-desc">
+                  When to notify before a scheduled task starts
+                </span>
+              </div>
+
+              <select
+                className="form-select"
+                value={reminderPrefs.leadMinutes}
+                onChange={(e) => updateReminderPrefs({ leadMinutes: Number(e.target.value) })}
+                aria-label="Task reminder lead time"
+              >
+                <option value={0}>At start time</option>
+                <option value={5}>5 minutes before</option>
+                <option value={10}>10 minutes before</option>
+                <option value={15}>15 minutes before</option>
+              </select>
+            </div>
+
+            <div className="settings-row">
+              <div className="settings-info-col">
+                <span className="settings-item-title">Evening Streak Reminder</span>
+                <span className="settings-item-desc">
+                  Alert after 8:00 PM if today&apos;s completion is below {streakThreshold}%
+                </span>
+              </div>
+
+              <button
+                type="button"
+                className={reminderPrefs.eveningStreakAlert ? 'btn-primary' : 'btn-secondary'}
+                onClick={() => updateReminderPrefs({ eveningStreakAlert: !reminderPrefs.eveningStreakAlert })}
+                style={{ minWidth: '110px' }}
+              >
+                {reminderPrefs.eveningStreakAlert ? 'On' : 'Off'}
+              </button>
+            </div>
+          </>
+        )}
+
+        {/* Daily Streak Target */}
+        <div className="settings-row">
+          <div className="settings-info-col">
+            <span className="settings-item-title">Daily Streak Target</span>
+            <span className="settings-item-desc">
+              Minimum daily completion percentage required to keep your streak alive
+            </span>
+          </div>
+
+          <select
+            className="form-select font-mono"
+            value={streakThreshold}
+            onChange={(e) => updateStreakThreshold(Number(e.target.value))}
+            aria-label="Daily streak target percentage"
+          >
+            <option value={70}>70%</option>
+            <option value={80}>80% (Default)</option>
+            <option value={90}>90%</option>
+            <option value={100}>100%</option>
+          </select>
+        </div>
+
+        {/* Confetti & Timer Sound Effects */}
+        <div className="settings-row" style={{ borderBottom: 'none' }}>
+          <div className="settings-info-col">
+            <span className="settings-item-title">Celebration &amp; Timer Audio</span>
+            <span className="settings-item-desc">
+              Toggle completion confetti and Pomodoro chime sound
+            </span>
+          </div>
+
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className={effectsPrefs.confettiEnabled ? 'btn-primary' : 'btn-secondary'}
+              onClick={() => updateEffectsPrefs({ confettiEnabled: !effectsPrefs.confettiEnabled })}
+              style={{ fontSize: '0.82rem', padding: '8px 12px' }}
+            >
+              Confetti: {effectsPrefs.confettiEnabled ? 'On' : 'Off'}
+            </button>
+            <button
+              type="button"
+              className={effectsPrefs.soundEnabled ? 'btn-primary' : 'btn-secondary'}
+              onClick={() => updateEffectsPrefs({ soundEnabled: !effectsPrefs.soundEnabled })}
+              style={{ fontSize: '0.82rem', padding: '8px 12px' }}
+            >
+              Chime: {effectsPrefs.soundEnabled ? 'On' : 'Off'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* 2b. Custom Categories Manager */}
+      <div className="card settings-section-card">
+        <h3 style={{ fontSize: '1.1rem', fontWeight: 900, textTransform: 'uppercase', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <Tag size={18} color="var(--teal)" />
+          <span>Custom Categories</span>
+        </h3>
+        <p className="settings-item-desc" style={{ marginBottom: '14px' }}>
+          Create your own task categories with custom emojis and colors.
+        </p>
+
+        <form onSubmit={handleCreateCategory} className="custom-cat-form">
+          <input
+            type="text"
+            className="form-input custom-cat-emoji-input"
+            value={newCatIcon}
+            onChange={(e) => setNewCatIcon(e.target.value)}
+            maxLength={4}
+            aria-label="Category emoji"
+            title="Emoji icon"
+          />
+          <input
+            type="text"
+            className="form-input"
+            style={{ flex: 1, minWidth: '140px' }}
+            placeholder="Category name (e.g. Music)"
+            value={newCatName}
+            onChange={(e) => setNewCatName(e.target.value)}
+            maxLength={30}
+          />
+          <div className="color-swatches-row" role="group" aria-label="Category color">
+            {CATEGORY_COLOR_SWATCHES.map((hex) => (
+              <button
+                key={hex}
+                type="button"
+                className={`color-swatch-btn ${newCatAccent === hex ? 'active' : ''}`}
+                style={{ backgroundColor: hex }}
+                onClick={() => setNewCatAccent(hex)}
+                aria-label={`Select color ${hex}`}
+              />
+            ))}
+          </div>
+          <button type="submit" className="btn-primary">
+            <Plus size={16} />
+            <span>Add</span>
+          </button>
+        </form>
+
+        {customCategories.length > 0 && (
+          <div className="custom-categories-list">
+            {customCategories.map((cat) => (
+              <div key={cat.id} className="custom-category-chip" style={{ borderLeftColor: cat.accent }}>
+                <span>{cat.icon}</span>
+                <strong>{cat.label}</strong>
+                <button
+                  type="button"
+                  className="subtask-remove-btn"
+                  onClick={() => deleteCustomCategory(cat.id)}
+                  aria-label={`Delete category ${cat.label}`}
+                >
+                  <Trash2 size={13} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* 3. PWA & Mobile Installation */}
@@ -262,6 +500,46 @@ export default function SettingsView() {
               <span>Import JSON</span>
             </button>
           </div>
+        </div>
+
+        {/* Cross-Device Sync (Copy Code / Link or Paste Code) */}
+        <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+            <div className="settings-info-col">
+              <span className="settings-item-title" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Share2 size={15} color="var(--teal)" />
+                <span>Cross-Device Sync</span>
+              </span>
+              <span className="settings-item-desc">
+                Transfer your schedule and progress between phone and laptop using a sync code or link
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <button type="button" className="btn-secondary" onClick={handleCopySyncCode}>
+                <Copy size={15} />
+                <span>Copy Code</span>
+              </button>
+              <button type="button" className="btn-secondary" onClick={handleCopySyncLink}>
+                <Link size={15} />
+                <span>Copy Link</span>
+              </button>
+            </div>
+          </div>
+
+          <form onSubmit={handleImportSyncCode} style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
+            <input
+              type="text"
+              className="form-input font-mono"
+              style={{ flex: 1, minWidth: '180px', fontSize: '0.82rem' }}
+              placeholder="Paste sync code or #sync= link here..."
+              value={syncInput}
+              onChange={(e) => setSyncInput(e.target.value)}
+            />
+            <button type="submit" className="btn-primary">
+              Restore Sync
+            </button>
+          </form>
         </div>
 
         {/* Reset All Data */}

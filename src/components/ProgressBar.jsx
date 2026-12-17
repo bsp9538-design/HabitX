@@ -1,9 +1,9 @@
 import React from 'react';
-import { Target, Flame } from 'lucide-react';
+import { Target, Flame, Coffee } from 'lucide-react';
 import { useHabitix } from '../context/useHabitix';
 
 export default function ProgressBar() {
-  const { currentDayProgress } = useHabitix();
+  const { currentDayProgress, isCurrentDayRestDay, streakThreshold } = useHabitix();
   const { completed, total, percentage, qualified } = currentDayProgress;
 
   return (
@@ -38,14 +38,19 @@ export default function ProgressBar() {
           {completed} / {total} completed
         </div>
 
-        {qualified ? (
+        {isCurrentDayRestDay ? (
+          <div className="streak-goal-banner" style={{ backgroundColor: 'var(--teal-light)', color: 'var(--text-primary)' }}>
+            <Coffee size={14} color="var(--teal)" />
+            <span>Rest Day — Streak Protected</span>
+          </div>
+        ) : qualified ? (
           <div className="streak-goal-banner">
             <Flame size={14} color="#E9786A" />
-            <span>Streak Goal Achieved (≥ 80%)</span>
+            <span>Streak Goal Achieved (≥ {streakThreshold}%)</span>
           </div>
         ) : total > 0 ? (
           <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-            Reach 80% to keep your streak!
+            Reach {streakThreshold}% to keep your streak!
           </div>
         ) : null}
       </div>

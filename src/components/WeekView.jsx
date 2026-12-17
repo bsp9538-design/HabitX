@@ -1,25 +1,42 @@
-import React from 'react';
-import { ChevronLeft, ChevronRight, Flame, ArrowRight } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { ChevronLeft, ChevronRight, Flame, ArrowRight, Coffee, Target } from 'lucide-react';
 import { useHabitix } from '../context/useHabitix';
 import { getWeekDaysForDate, addDays, formatShortDate } from '../utils/dateUtils';
-import { calculateDayProgress } from '../utils/storage';
+import { calculateDayProgress, calculateWeeklyGoalProgress } from '../utils/storage';
 
 export default function WeekView() {
-  const { selectedDate, setSelectedDate, setActiveTab, records } = useHabitix();
+  const {
+    selectedDate,
+    setSelectedDate,
+    setActiveTab,
+    records,
+    customTimetable,
+    weeklyGoals,
+    allCategories,
+  } = useHabitix();
+
+  const weekGoalProgress = useMemo(
+    () => calculateWeeklyGoalProgress(records, weeklyGoals, selectedDate),
+    [records, weeklyGoals, selectedDate]
+  );
 
   // Get 7 days for the week containing selectedDate
-  const weekDays = getWeekDaysForDate(selectedDate, selectedDate);
+  const weekDays = useMemo(
+    () => getWeekDaysForDate(selectedDate, selectedDate),
+    [selectedDate]
+  );
   const startDay = weekDays[0];
   const endDay = weekDays[6];
 
   // Calculate stats for all 7 days
-  const daysWithStats = weekDays.map((d) => {
-    const stats = calculateDayProgress(records, d.dateStr);
-    return {
-      ...d,
-      ...stats,
-    };
-  });
+  const daysWithStats = useMemo(
+    () =>
+      weekDays.map((d) => ({
+        ...d,
+        ...calculateDayProgress(records, d.dateStr, customTimetable),
+      })),
+    [weekDays, records, customTimetable]
+  );
 
   // Calculate overall weekly completion
   const totalWeeklyTasks = daysWithStats.reduce((sum, d) => sum + d.total, 0);
@@ -155,7 +172,12 @@ export default function WeekView() {
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid var(--border-neutral)', paddingTop: '10px' }}>
-                {day.qualified ? (
+                {day.isRestDay ? (
+                  <span className="badge-pill" style={{ backgroundColor: 'var(--teal-light)', color: 'var(--text-primary)' }}>
+                    <Coffee size={12} color="var(--teal)" />
+                    Rest Day
+                  </span>
+                ) : day.qualified ? (
                   <span className="badge-pill" style={{ backgroundColor: 'var(--yellow)', color: '#243B53' }}>
                     <Flame size={12} color="#E9786A" />
                     Streak Met
@@ -175,6 +197,43 @@ export default function WeekView() {
           );
         })}
       </div>
+
+      {/* Flexible Weekly Goals Summary */}
+      {weekGoalProgress.length > 0 && (
+        <div className="card" style={{ marginTop: '20px' }}>
+          <h3 style={{ fontSize: '1.05rem', fontWeight: 900, textTransform: 'uppercase', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Target size={18} color="var(--teal)" />
+            <span>Flexible Weekly Goals</span>
+          </h3>
+          <div className="task-streaks-grid">
+            {weekGoalProgress.map((goal) => {
+              const cat = allCategories[goal.category] || allCategories.personal;
+              return (
+                <div key={goal.id} className="weekly-goal-item">
+                  <div className="weekly-goal-top">
+                    <span className="weekly-goal-title">
+                      <span aria-hidden="true">{cat?.icon} </span>
+                      {goal.title}
+                    </span>
+                    <span className="font-mono weekly-goal-ratio">
+                      {goal.completedCount} / {goal.targetPerWeek}x
+                    </span>
+                  </div>
+                  <div className="progress-bar-container" style={{ height: '10px', marginBottom: 0 }}>
+                    <div
+                      className="progress-bar-fill"
+                      style={{
+                        width: `${goal.percentage}%`,
+                        backgroundColor: goal.achieved ? 'var(--yellow)' : 'var(--teal)',
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -10,20 +10,33 @@ import {
   Clock,
   GripVertical,
   Calendar,
+  Link2,
+  ArrowUpDown,
+  Copy,
+  Printer,
+  AlertTriangle,
 } from 'lucide-react';
 import { useHabitix } from '../context/useHabitix';
-import { CATEGORIES, DAY_CONFIGS, formatTaskTimeDisplay } from '../data/timetable';
+import { CATEGORIES, DAY_CONFIGS, ALL_WEEK_DAYS, formatTaskTimeDisplay } from '../data/timetable';
+import { getLinkedDayKeys } from '../utils/storage';
+import { detectTimeConflicts } from '../utils/timeUtils';
 import EditTimetableModal from './EditTimetableModal';
+import CopyDayModal from './CopyDayModal';
 import ResetConfirmModal from './ResetConfirmModal';
 
-export default function EditTasksView({ onBack }) {
+export default function EditTasksView({ onBack, returnLabel = 'Back to Settings' }) {
   const {
     customTimetable,
+    allCategories,
     updateTimetableTask,
-    addTimetableTask,
+    addTimetableTaskToDays,
     deleteTimetableTask,
+    clearTimetableDay,
+    clearAllTimetable,
+    copyDayToOtherDays,
     reorderTimetableTasks,
-    restoreDefaults,
+    sortTimetableDayByTime,
+    loadSampleRoutine,
   } = useHabitix();
 
   const [activeDayFilter, setActiveDayFilter] = useState('all');
@@ -31,15 +44,20 @@ export default function EditTasksView({ onBack }) {
     isOpen: false,
     initialData: null,
     defaultDayKey: 'monday',
+    defaultDays: [...ALL_WEEK_DAYS],
   });
+  const [copySourceDay, setCopySourceDay] = useState(null);
   const [isRestoreModalOpen, setIsRestoreModalOpen] = useState(false);
+  const [isClearAllModalOpen, setIsClearAllModalOpen] = useState(false);
   const [draggedItem, setDraggedItem] = useState(null);
 
-  const handleOpenAddModal = (dayKey) => {
+  const handleOpenAddModal = (dayKey = null) => {
+    const targetDays = dayKey ? [dayKey] : [...ALL_WEEK_DAYS];
     setModalState({
       isOpen: true,
       initialData: null,
       defaultDayKey: dayKey || 'monday',
+      defaultDays: targetDays,
     });
   };
 
@@ -48,14 +66,15 @@ export default function EditTasksView({ onBack }) {
       isOpen: true,
       initialData: { ...task, dayKey },
       defaultDayKey: dayKey,
+      defaultDays: [dayKey],
     });
   };
 
-  const handleSaveModal = ({ dayKey, taskId, taskData }) => {
+  const handleSaveModal = ({ dayKey, dayKeys, taskId, scope, taskData }) => {
     if (taskId) {
-      updateTimetableTask(dayKey, taskId, taskData);
+      updateTimetableTask(dayKey, taskId, taskData, scope);
     } else {
-      addTimetableTask(dayKey, taskData);
+      addTimetableTaskToDays(dayKeys || [dayKey], taskData);
     }
   };
 
@@ -96,32 +115,67 @@ export default function EditTasksView({ onBack }) {
               type="button"
               className="btn-secondary"
               onClick={onBack}
-              title="Return to Settings"
+              title={returnLabel}
               style={{ fontSize: '0.85rem', padding: '6px 14px' }}
             >
               <ArrowLeft size={16} />
-              <span>Back to Settings</span>
+              <span>{returnLabel}</span>
             </button>
             <div>
               <h2 style={{ fontSize: '1.3rem', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '-0.02em' }}>
                 Edit Timetable
               </h2>
               <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                Customize your recurring daily routine for Monday through Sunday
+                Add tasks for all week, weekdays (Mon–Fri), or separate days
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={() => setIsRestoreModalOpen(true)}
-            style={{ fontSize: '0.82rem', padding: '6px 12px' }}
-            title="Reset schedule back to the original Habitix timetable"
-          >
-            <RotateCcw size={14} />
-            <span>Restore Defaults</span>
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => handleOpenAddModal(activeDayFilter === 'all' ? null : activeDayFilter)}
+              style={{ fontSize: '0.82rem', padding: '6px 14px' }}
+              title="Add a task to All Week, Weekdays (Mon–Fri), or custom days"
+            >
+              <Plus size={15} strokeWidth={2.5} />
+              <span>Add Task</span>
+            </button>
+
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => setIsClearAllModalOpen(true)}
+              style={{ fontSize: '0.82rem', padding: '6px 12px' }}
+              title="Clear all days so you can build your schedule from scratch"
+            >
+              <Trash2 size={14} />
+              <span>Clear All</span>
+            </button>
+
+            <button
+              type="button"
+              className="btn-secondary no-print"
+              onClick={() => window.print()}
+              style={{ fontSize: '0.82rem', padding: '6px 12px' }}
+              title="Print weekly timetable"
+            >
+              <Printer size={14} />
+              <span>Print</span>
+            </button>
+
+            <button
+              type="button"
+              className="btn-secondary no-print"
+              onClick={() => setIsRestoreModalOpen(true)}
+              style={{ fontSize: '0.82rem', padding: '6px 12px' }}
+              title="Load an optional sample student routine"
+            >
+              <RotateCcw size={14} />
+              <span>Load Sample</span>
+            </button>
+          </div>
         </div>
 
         {/* Day Filter Strip (Mobile-friendly day tabs) */}
@@ -152,6 +206,7 @@ export default function EditTasksView({ onBack }) {
       <div className="editable-days-container" style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
         {visibleDays.map((day) => {
           const tasks = customTimetable[day.key] || [];
+          const { conflictingIds } = detectTimeConflicts(tasks);
 
           return (
             <section
@@ -162,7 +217,7 @@ export default function EditTasksView({ onBack }) {
             >
               {/* Day Section Header */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '16px', borderBottom: '2px solid var(--border-dark)', paddingBottom: '12px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                   <Calendar size={18} color="var(--primary-dark)" />
                   <h3 style={{ fontSize: '1.2rem', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.02em' }}>
                     {day.label}
@@ -173,18 +228,72 @@ export default function EditTasksView({ onBack }) {
                   >
                     {tasks.length} {tasks.length === 1 ? 'task' : 'tasks'}
                   </span>
+                  {conflictingIds.size > 0 && (
+                    <span
+                      className="badge-pill"
+                      style={{ backgroundColor: 'var(--coral-light)', color: 'var(--coral)' }}
+                      title="Some tasks on this day have overlapping times"
+                    >
+                      <AlertTriangle size={11} />
+                      <span>Time Overlap</span>
+                    </span>
+                  )}
                 </div>
 
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={() => handleOpenAddModal(day.key)}
-                  style={{ fontSize: '0.82rem', padding: '6px 14px' }}
-                  aria-label={`Add task to ${day.label}`}
-                >
-                  <Plus size={15} strokeWidth={2.5} />
-                  <span>Add Task</span>
-                </button>
+                <div className="no-print" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                  {tasks.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => setCopySourceDay(day.key)}
+                      style={{ fontSize: '0.78rem', padding: '6px 10px' }}
+                      aria-label={`Copy ${day.label} schedule to other days`}
+                      title={`Copy ${day.label} tasks to other days`}
+                    >
+                      <Copy size={14} />
+                      <span>Copy Day</span>
+                    </button>
+                  )}
+
+                  {tasks.length > 1 && (
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => sortTimetableDayByTime(day.key)}
+                      style={{ fontSize: '0.78rem', padding: '6px 10px' }}
+                      aria-label={`Sort ${day.label} tasks by time`}
+                      title="Sort tasks chronologically by start time"
+                    >
+                      <ArrowUpDown size={14} />
+                      <span>Sort by Time</span>
+                    </button>
+                  )}
+
+                  {tasks.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => clearTimetableDay(day.key)}
+                      style={{ fontSize: '0.78rem', padding: '6px 10px' }}
+                      aria-label={`Clear all tasks for ${day.label}`}
+                      title={`Remove all tasks from ${day.label}`}
+                    >
+                      <Trash2 size={14} />
+                      <span>Clear Day</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() => handleOpenAddModal(day.key)}
+                    style={{ fontSize: '0.82rem', padding: '6px 14px' }}
+                    aria-label={`Add task to ${day.label}`}
+                  >
+                    <Plus size={15} strokeWidth={2.5} />
+                    <span>Add Task</span>
+                  </button>
+                </div>
               </div>
 
               {/* Tasks List for this day */}
@@ -202,9 +311,10 @@ export default function EditTasksView({ onBack }) {
                   style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}
                 >
                   {tasks.map((task, index) => {
-                    const catConfig = CATEGORIES[task.category] || CATEGORIES.personal;
+                    const catConfig = allCategories[task.category] || CATEGORIES.personal;
                     const isFirst = index === 0;
                     const isLast = index === tasks.length - 1;
+                    const linkedDays = getLinkedDayKeys(customTimetable, task);
 
                     return (
                       <div
@@ -301,6 +411,34 @@ export default function EditTasksView({ onBack }) {
                               <span aria-hidden="true">{catConfig.icon}</span>
                               <span>{catConfig.label}</span>
                             </span>
+
+                            {linkedDays.length > 1 && (
+                              <span
+                                className="badge-pill"
+                                style={{
+                                  backgroundColor: 'var(--teal-light)',
+                                  color: 'var(--text-primary)',
+                                }}
+                                title="Added across multiple days"
+                              >
+                                <Link2 size={11} />
+                                <span>{linkedDays.length} days</span>
+                              </span>
+                            )}
+
+                            {conflictingIds.has(task.id) && (
+                              <span
+                                className="badge-pill"
+                                style={{
+                                  backgroundColor: 'var(--coral-light)',
+                                  color: 'var(--coral)',
+                                }}
+                                title="Time overlaps with another task on this day"
+                              >
+                                <AlertTriangle size={11} />
+                                <span>Overlap</span>
+                              </span>
+                            )}
                           </div>
                         </div>
 
@@ -340,20 +478,48 @@ export default function EditTasksView({ onBack }) {
       {/* Add / Edit Timetable Task Modal */}
       <EditTimetableModal
         isOpen={modalState.isOpen}
-        onClose={() => setModalState({ isOpen: false, initialData: null, defaultDayKey: 'monday' })}
+        onClose={() =>
+          setModalState({
+            isOpen: false,
+            initialData: null,
+            defaultDayKey: 'monday',
+            defaultDays: [...ALL_WEEK_DAYS],
+          })
+        }
         onSave={handleSaveModal}
+        onDeleteGroup={(dayKey, taskId) => deleteTimetableTask(dayKey, taskId, 'group')}
         initialData={modalState.initialData}
         defaultDayKey={modalState.defaultDayKey}
+        defaultDays={modalState.defaultDays}
+        customTimetable={customTimetable}
       />
 
-      {/* Restore Default Timetable Confirmation Modal */}
+      {/* Copy Day Modal */}
+      <CopyDayModal
+        sourceDayKey={copySourceDay}
+        onClose={() => setCopySourceDay(null)}
+        onConfirm={copyDayToOtherDays}
+      />
+
+      {/* Clear All Timetable Confirmation Modal */}
+      <ResetConfirmModal
+        isOpen={isClearAllModalOpen}
+        onClose={() => setIsClearAllModalOpen(false)}
+        onConfirm={clearAllTimetable}
+        title="Clear Entire Timetable?"
+        message="This will remove all recurring tasks from Monday through Sunday so you can build your own schedule from scratch. Your past checklist history and streaks will NOT be deleted."
+        confirmButtonText="Clear All Days"
+        isDestructive={true}
+      />
+
+      {/* Load Sample Routine Confirmation Modal */}
       <ResetConfirmModal
         isOpen={isRestoreModalOpen}
         onClose={() => setIsRestoreModalOpen(false)}
-        onConfirm={restoreDefaults}
-        title="Restore Default Timetable?"
-        message="This will reset your routine for Monday through Sunday back to the original Habitix timetable. Your task completion checkmarks and streak records will NOT be deleted."
-        confirmButtonText="Restore Defaults"
+        onConfirm={loadSampleRoutine}
+        title="Load Sample Routine?"
+        message="This will populate Monday through Sunday with a sample student routine. Your task completion checkmarks and streak records will NOT be deleted."
+        confirmButtonText="Load Sample"
         isDestructive={false}
       />
     </div>

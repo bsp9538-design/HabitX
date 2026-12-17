@@ -1,12 +1,32 @@
 import React, { useState } from 'react';
 import { X, PlusCircle, Check } from 'lucide-react';
-import { CATEGORIES } from '../data/timetable';
+import { DAY_KEYS } from '../data/timetable';
+import { useHabitix } from '../context/useHabitix';
+import { formatShortDate, getDayIndex, getDayName } from '../utils/dateUtils';
+import ScheduleScopeSelector from './ScheduleScopeSelector';
+import EditApplyScopeSelector from './EditApplyScopeSelector';
+import TaskExtrasFields from './TaskExtrasFields';
 
-function AddTaskForm({ onClose, onSave, initialData }) {
+function AddTaskForm({ onClose, onSave, onSaveRecurring, initialData, selectedDate }) {
+  const { allCategories } = useHabitix();
+  const isEditing = Boolean(initialData);
+  const currentDayKey = selectedDate ? (DAY_KEYS[getDayIndex(selectedDate)] || 'monday') : 'monday';
+
+  const [isOneOff, setIsOneOff] = useState(true);
+  const [selectedDays, setSelectedDays] = useState([currentDayKey]);
+  const [editScope, setEditScope] = useState('single');
   const [title, setTitle] = useState(initialData?.title || '');
-  const [time, setTime] = useState(initialData?.time || '');
+  const [startTime, setStartTime] = useState(
+    initialData?.startTime ?? (initialData?.time && initialData.time !== 'Anytime' ? initialData.time : '')
+  );
+  const [endTime, setEndTime] = useState(initialData?.endTime || '');
   const [category, setCategory] = useState(initialData?.category || 'coding');
+  const [notes, setNotes] = useState(initialData?.notes || '');
+  const [subtasks, setSubtasks] = useState(initialData?.subtasks || []);
   const [error, setError] = useState('');
+
+  const oneOffLabel = selectedDate ? `Only ${formatShortDate(selectedDate)}` : 'This Date Only';
+  const currentDayLabel = selectedDate ? `${getDayName(selectedDate)} (${formatShortDate(selectedDate)})` : 'This Day';
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -15,11 +35,27 @@ function AddTaskForm({ onClose, onSave, initialData }) {
       return;
     }
 
-    onSave({
+    if (!isEditing && !isOneOff && selectedDays.length === 0) {
+      setError('Please select at least one day of the week');
+      return;
+    }
+
+    const taskData = {
       title: title.trim(),
-      time: time.trim() || 'Anytime',
+      startTime: startTime.trim(),
+      endTime: endTime.trim(),
       category,
-    });
+      notes: notes.trim(),
+      subtasks,
+    };
+
+    if (isEditing) {
+      onSave(taskData, editScope);
+    } else if (isOneOff || !onSaveRecurring) {
+      onSave(taskData);
+    } else {
+      onSaveRecurring(selectedDays, taskData);
+    }
     onClose();
   };
 
@@ -28,7 +64,7 @@ function AddTaskForm({ onClose, onSave, initialData }) {
       <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header-row">
           <h3 className="modal-title">
-            {initialData ? 'Edit Task' : 'Add New Task'}
+            {isEditing ? 'Edit Task' : 'Add New Task'}
           </h3>
           <button
             type="button"
@@ -42,18 +78,7 @@ function AddTaskForm({ onClose, onSave, initialData }) {
 
         <form onSubmit={handleSubmit}>
           {error && (
-            <div
-              style={{
-                backgroundColor: 'var(--coral-light)',
-                color: 'var(--coral)',
-                padding: '8px 12px',
-                borderRadius: 'var(--radius-md)',
-                marginBottom: '14px',
-                border: '1.5px solid var(--coral)',
-                fontWeight: 700,
-                fontSize: '0.85rem',
-              }}
-            >
+            <div className="form-error-banner" role="alert">
               {error}
             </div>
           )}
@@ -66,7 +91,7 @@ function AddTaskForm({ onClose, onSave, initialData }) {
               id="task-name-input"
               type="text"
               className="form-input"
-              placeholder="e.g. Build Habitix frontend"
+              placeholder="e.g. Morning Study or Gym Workout"
               value={title}
               onChange={(e) => {
                 setTitle(e.target.value);
@@ -77,19 +102,36 @@ function AddTaskForm({ onClose, onSave, initialData }) {
             />
           </div>
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="task-time-input">
-              Time (Optional)
-            </label>
-            <input
-              id="task-time-input"
-              type="text"
-              className="form-input font-mono"
-              placeholder="e.g. 6:00–7:00 PM or 8:30 PM"
-              value={time}
-              onChange={(e) => setTime(e.target.value)}
-              maxLength={40}
-            />
+          <div className="form-time-grid">
+            <div className="form-group">
+              <label className="form-label" htmlFor="task-start-time-input">
+                Start Time
+              </label>
+              <input
+                id="task-start-time-input"
+                type="text"
+                className="form-input font-mono"
+                placeholder="e.g. 6:00 PM"
+                value={startTime}
+                onChange={(e) => setStartTime(e.target.value)}
+                maxLength={30}
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="task-end-time-input">
+                End Time (Optional)
+              </label>
+              <input
+                id="task-end-time-input"
+                type="text"
+                className="form-input font-mono"
+                placeholder="e.g. 7:00 PM"
+                value={endTime}
+                onChange={(e) => setEndTime(e.target.value)}
+                maxLength={30}
+              />
+            </div>
           </div>
 
           <div className="form-group">
@@ -102,7 +144,7 @@ function AddTaskForm({ onClose, onSave, initialData }) {
               value={category}
               onChange={(e) => setCategory(e.target.value)}
             >
-              {Object.values(CATEGORIES).map((cat) => (
+              {Object.values(allCategories).map((cat) => (
                 <option key={cat.id} value={cat.id}>
                   {cat.icon} {cat.label}
                 </option>
@@ -110,14 +152,50 @@ function AddTaskForm({ onClose, onSave, initialData }) {
             </select>
           </div>
 
+          <TaskExtrasFields
+            notes={notes}
+            onChangeNotes={setNotes}
+            subtasks={subtasks}
+            onChangeSubtasks={setSubtasks}
+          />
+
+          {!isEditing && onSaveRecurring && (
+            <ScheduleScopeSelector
+              selectedDays={selectedDays}
+              onChangeDays={(next) => {
+                setSelectedDays(next);
+                if (error) setError('');
+              }}
+              allowOneOffDate={true}
+              isOneOff={isOneOff}
+              onChangeOneOff={(val) => {
+                setIsOneOff(val);
+                if (error) setError('');
+              }}
+              oneOffLabel={oneOffLabel}
+            />
+          )}
+
+          {isEditing && (
+            <EditApplyScopeSelector
+              scope={editScope}
+              onChangeScope={setEditScope}
+              dayLabel={currentDayLabel}
+              allDaysHint="Monday–Sunday of this week where task exists"
+              weekdaysHint="Monday–Friday of this week (excludes Sat & Sun)"
+            />
+          )}
+
           <div className="modal-footer-actions">
-            <button type="button" className="btn-secondary" onClick={onClose}>
-              Cancel
-            </button>
-            <button type="submit" className="btn-primary">
-              {initialData ? <Check size={16} /> : <PlusCircle size={16} />}
-              <span>{initialData ? 'Update Task' : 'Add Task'}</span>
-            </button>
+            <div className="modal-footer-btn-group">
+              <button type="button" className="btn-secondary" onClick={onClose}>
+                Cancel
+              </button>
+              <button type="submit" className="btn-primary">
+                {isEditing ? <Check size={16} /> : <PlusCircle size={16} />}
+                <span>{isEditing ? 'Save Changes' : isOneOff ? 'Add Task' : 'Add to Schedule'}</span>
+              </button>
+            </div>
           </div>
         </form>
       </div>
@@ -125,14 +203,23 @@ function AddTaskForm({ onClose, onSave, initialData }) {
   );
 }
 
-export default function AddTaskModal({ isOpen, onClose, onSave, initialData }) {
+export default function AddTaskModal({
+  isOpen,
+  onClose,
+  onSave,
+  onSaveRecurring,
+  initialData,
+  selectedDate,
+}) {
   if (!isOpen) return null;
   return (
     <AddTaskForm
-      key={initialData?.id || 'new'}
+      key={initialData?.id || selectedDate || 'new'}
       onClose={onClose}
       onSave={onSave}
+      onSaveRecurring={onSaveRecurring}
       initialData={initialData}
+      selectedDate={selectedDate}
     />
   );
 }

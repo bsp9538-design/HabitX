@@ -48,9 +48,69 @@ export const CATEGORIES = {
     badgeBg: '#EBF8FF',
     badgeText: '#243B53',
   },
+  study: {
+    id: 'study',
+    label: 'Study & Reading',
+    icon: '📚',
+    accent: '#2F855A',
+    badgeBg: '#E6F4EA',
+    badgeText: '#243B53',
+  },
+  work: {
+    id: 'work',
+    label: 'Work & Projects',
+    icon: '💼',
+    accent: '#2B6CB0',
+    badgeBg: '#EBF4FF',
+    badgeText: '#243B53',
+  },
+  health: {
+    id: 'health',
+    label: 'Health & Mindfulness',
+    icon: '🧘',
+    accent: '#D53F8C',
+    badgeBg: '#FFF0F6',
+    badgeText: '#243B53',
+  },
+  chores: {
+    id: 'chores',
+    label: 'Chores & Errands',
+    icon: '🧹',
+    accent: '#DD6B20',
+    badgeBg: '#FFF3E0',
+    badgeText: '#243B53',
+  },
+  finance: {
+    id: 'finance',
+    label: 'Finance & Admin',
+    icon: '💰',
+    accent: '#B7791F',
+    badgeBg: '#FEF7E0',
+    badgeText: '#243B53',
+  },
+  social: {
+    id: 'social',
+    label: 'Social & Family',
+    icon: '🤝',
+    accent: '#E53E3E',
+    badgeBg: '#FFECEC',
+    badgeText: '#243B53',
+  },
+  creative: {
+    id: 'creative',
+    label: 'Creative & Hobbies',
+    icon: '🎨',
+    accent: '#6B46C1',
+    badgeBg: '#EFE9FE',
+    badgeText: '#243B53',
+  },
 };
 
 export const DAY_KEYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
+export const ALL_WEEK_DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+export const WEEKDAY_KEYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'];
+export const WEEKEND_KEYS = ['saturday', 'sunday'];
 
 export const DAY_CONFIGS = [
   { key: 'monday', label: 'Monday', dayIndex: 1, short: 'MON' },
@@ -182,9 +242,31 @@ const SUN_ROUTINE = [
 ];
 
 /**
- * Returns a cloned object of the default timetable for all 7 days
+ * Returns an empty timetable with no default tasks for all 7 days
+ */
+export function getEmptyTimetable() {
+  return {
+    monday: [],
+    tuesday: [],
+    wednesday: [],
+    thursday: [],
+    friday: [],
+    saturday: [],
+    sunday: [],
+  };
+}
+
+/**
+ * Returns the initial default timetable (empty by default so users add their own tasks)
  */
 export function getInitialDefaultTimetable() {
+  return getEmptyTimetable();
+}
+
+/**
+ * Returns a sample student timetable preset for all 7 days
+ */
+export function getSampleTimetable() {
   return {
     monday: JSON.parse(JSON.stringify(MON_ROUTINE)),
     tuesday: JSON.parse(JSON.stringify(TUE_ROUTINE)),
@@ -197,9 +279,16 @@ export function getInitialDefaultTimetable() {
 }
 
 /**
- * Returns default timetable tasks for a given day of week index (0 = Sun, 1 = Mon ... 6 = Sat)
+ * Returns default timetable tasks for a given day of week index (empty by default)
  */
-export function getDefaultTimetableForDay(dayIndex) {
+export function getDefaultTimetableForDay() {
+  return [];
+}
+
+/**
+ * Returns sample student routine tasks for a given day of week index (0 = Sun, 1 = Mon ... 6 = Sat)
+ */
+export function getSampleTimetableForDay(dayIndex) {
   switch (dayIndex) {
     case 1:
       return MON_ROUTINE;

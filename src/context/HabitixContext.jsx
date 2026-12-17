@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import confetti from 'canvas-confetti';
 import { HabitixContext } from './HabitixContextDefinition';
 import {
@@ -7,24 +7,65 @@ import {
   getStoredTimetable,
   saveStoredTimetable,
   restoreDefaultTimetable,
+  loadSampleTimetable,
   getRecordForDate,
   getAllTasksForDate,
   calculateDayProgress,
   calculateStreakStats,
+  calculateTaskStreaksMap,
   getSavedTheme,
   saveTheme,
   getSavedNotificationPref,
   saveNotificationPref,
   clearAllRecords,
   importDataFromJSON,
+  decodeSyncPayload,
+  addTaskToTimetableDays,
+  updateTaskInTimetable,
+  updateCustomTaskInRecords,
+  deleteTaskFromTimetable,
+  clearTimetableDays,
+  copyTimetableDay,
+  getStoredCustomCategories,
+  saveCustomCategories,
+  getAllCategoriesMap,
+  getStoredWeeklyGoals,
+  saveWeeklyGoals,
+  calculateWeeklyGoalProgress,
+  getReminderPrefs,
+  saveReminderPrefs,
+  getStoredStreakThreshold,
+  saveStreakThreshold,
+  getStoredEffectsPrefs,
+  saveEffectsPrefs,
+  getStoredDeadlines,
+  saveDeadlines,
 } from '../utils/storage';
 import { getTodayISO, addDays } from '../utils/dateUtils';
-import { formatTaskTimeDisplay } from '../data/timetable';
+import { sortTasksByTime, parseTimeToMinutes } from '../utils/timeUtils';
+import { ALL_WEEK_DAYS, formatTaskTimeDisplay } from '../data/timetable';
 
 export function HabitixProvider({ children }) {
   // Navigation & Date State
-  const [activeTab, setActiveTab] = useState('today');
+  const [activeTab, setActiveTabState] = useState('today');
+  const [isTimetableEditorOpen, setIsTimetableEditorOpen] = useState(false);
+  const [editorReturnTab, setEditorReturnTab] = useState('settings');
   const [selectedDate, setSelectedDate] = useState(getTodayISO);
+
+  const setActiveTab = useCallback((tab) => {
+    setIsTimetableEditorOpen(false);
+    setActiveTabState(tab);
+  }, []);
+
+  const openTimetableEditor = useCallback((returnTab = 'settings') => {
+    setEditorReturnTab(returnTab);
+    setIsTimetableEditorOpen(true);
+  }, []);
+
+  const closeTimetableEditor = useCallback(() => {
+    setIsTimetableEditorOpen(false);
+    setActiveTabState(editorReturnTab);
+  }, [editorReturnTab]);
 
   // Theme State (default: light)
   const [theme, setTheme] = useState(getSavedTheme);
@@ -38,9 +79,55 @@ export function HabitixProvider({ children }) {
   // Customized Timetable State (Monday–Sunday routines)
   const [customTimetable, setCustomTimetable] = useState(getStoredTimetable);
 
+  // User-Created Categories State
+  const [customCategories, setCustomCategories] = useState(getStoredCustomCategories);
+
+  // Flexible Weekly Goals State (e.g. 3x/week)
+  const [weeklyGoals, setWeeklyGoals] = useState(getStoredWeeklyGoals);
+
+  // Reminder Preferences State
+  const [reminderPrefs, setReminderPrefs] = useState(getReminderPrefs);
+  const notifiedRemindersRef = useRef(new Set());
+
+  // Streak Threshold & Effects Preferences State
+  const [streakThreshold, setStreakThreshold] = useState(getStoredStreakThreshold);
+  const [effectsPrefs, setEffectsPrefs] = useState(getStoredEffectsPrefs);
+
+  // Student Deadlines & Exams State
+  const [deadlines, setDeadlines] = useState(getStoredDeadlines);
+
   // PWA Install Prompt State
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [isInstallable, setIsInstallable] = useState(false);
+
+  // Subtle status feedback toast (supports optional Undo callback)
+  const [feedback, setFeedback] = useState(null);
+  const feedbackTimerRef = useRef(null);
+
+  const showFeedback = useCallback((message, type = 'success', onUndo = null) => {
+    setFeedback({ message, type, onUndo });
+    if (feedbackTimerRef.current) {
+      clearTimeout(feedbackTimerRef.current);
+    }
+    feedbackTimerRef.current = setTimeout(() => {
+      setFeedback(null);
+    }, onUndo ? 5000 : 3000);
+  }, []);
+
+  const clearFeedback = useCallback(() => {
+    if (feedbackTimerRef.current) {
+      clearTimeout(feedbackTimerRef.current);
+    }
+    setFeedback(null);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current) {
+        clearTimeout(feedbackTimerRef.current);
+      }
+    };
+  }, []);
 
   // Apply theme to HTML root
   useEffect(() => {
@@ -87,12 +174,54 @@ export function HabitixProvider({ children }) {
     });
   }, []);
 
-  // Current day data computations (reactive to customTimetable changes)
-  const currentRecord = getRecordForDate(records, selectedDate);
-  const currentDayTasks = getAllTasksForDate(selectedDate, currentRecord.customTasks || [], customTimetable);
-  const currentDayCompletedIds = currentRecord.completedIds || [];
-  const currentDayProgress = calculateDayProgress(records, selectedDate, customTimetable);
-  const streakStats = calculateStreakStats(records, customTimetable);
+  // Current day data computations (memoized for smooth performance)
+  const allCategories = useMemo(
+    () => getAllCategoriesMap(customCategories),
+    [customCategories]
+  );
+
+  const currentRecord = useMemo(
+    () => getRecordForDate(records, selectedDate),
+    [records, selectedDate]
+  );
+
+  const currentDayTasks = useMemo(
+    () => getAllTasksForDate(selectedDate, currentRecord.customTasks || [], customTimetable),
+    [selectedDate, currentRecord.customTasks, customTimetable]
+  );
+
+  const currentDayCompletedIds = useMemo(
+    () => currentRecord.completedIds || [],
+    [currentRecord.completedIds]
+  );
+
+  const currentDayCompletedSubtasks = useMemo(
+    () => currentRecord.completedSubtasks || [],
+    [currentRecord.completedSubtasks]
+  );
+
+  const isCurrentDayRestDay = Boolean(currentRecord.isRestDay);
+  const currentDayFocusMinutes = currentRecord.focusMinutes || 0;
+
+  const currentDayProgress = useMemo(
+    () => calculateDayProgress(records, selectedDate, customTimetable, streakThreshold),
+    [records, selectedDate, customTimetable, streakThreshold]
+  );
+
+  const streakStats = useMemo(
+    () => calculateStreakStats(records, customTimetable, null, streakThreshold),
+    [records, customTimetable, streakThreshold]
+  );
+
+  const currentDayTaskStreaks = useMemo(
+    () => calculateTaskStreaksMap(records, currentDayTasks, customTimetable),
+    [records, currentDayTasks, customTimetable]
+  );
+
+  const weeklyGoalProgress = useMemo(
+    () => calculateWeeklyGoalProgress(records, weeklyGoals, selectedDate),
+    [records, weeklyGoals, selectedDate]
+  );
 
   // Toggle Theme
   const toggleTheme = useCallback(() => {
@@ -117,11 +246,11 @@ export function HabitixProvider({ children }) {
           },
         };
 
-        // If today and newly crossed 80%, celebrate with subtle confetti!
-        if (!exists && selectedDate === getTodayISO()) {
+        // If today and newly crossed streakThreshold (if confetti enabled), celebrate!
+        if (!exists && selectedDate === getTodayISO() && effectsPrefs.confettiEnabled) {
           const tasks = getAllTasksForDate(selectedDate, record.customTasks || [], customTimetable);
           const pct = Math.round((newCompletedIds.length / (tasks.length || 1)) * 100);
-          if (pct >= 80) {
+          if (pct >= streakThreshold) {
             try {
               confetti({
                 particleCount: 50,
@@ -138,7 +267,7 @@ export function HabitixProvider({ children }) {
         return updated;
       });
     },
-    [selectedDate, updateRecords, customTimetable]
+    [selectedDate, updateRecords, customTimetable, streakThreshold, effectsPrefs.confettiEnabled]
   );
 
   // Reset Current Selected Date only
@@ -155,59 +284,101 @@ export function HabitixProvider({ children }) {
     });
   }, [selectedDate, updateRecords]);
 
-  // Timetable Customization: Update task in a specific day
+  // Timetable Customization: Update task in a specific day (or across All 7 Days / Weekdays Only)
   const updateTimetableTask = useCallback(
-    (dayKey, taskId, updatedFields) => {
-      updateCustomTimetable((prev) => {
-        const dayTasks = prev[dayKey] || [];
-        const updatedDayTasks = dayTasks.map((t) => {
-          if (t.id === taskId) {
-            const merged = { ...t, ...updatedFields };
-            return {
-              ...merged,
-              time: formatTaskTimeDisplay(merged),
-            };
-          }
-          return t;
-        });
-        return {
-          ...prev,
-          [dayKey]: updatedDayTasks,
-        };
-      });
+    (dayKey, taskId, updatedFields, scope = 'single') => {
+      updateCustomTimetable((prev) =>
+        updateTaskInTimetable(prev, dayKey, taskId, updatedFields, scope)
+      );
+      const label =
+        scope === 'all_7_days'
+          ? 'Updated across All 7 Days'
+          : scope === 'weekdays_only'
+          ? 'Updated across Weekdays (Mon–Fri)'
+          : 'Task updated';
+      showFeedback(label);
     },
-    [updateCustomTimetable]
+    [updateCustomTimetable, showFeedback]
+  );
+
+  // Timetable Customization: Add task across one or multiple days
+  const addTimetableTaskToDays = useCallback(
+    (dayKeys, taskData) => {
+      updateCustomTimetable((prev) => addTaskToTimetableDays(prev, dayKeys, taskData));
+      showFeedback(
+        dayKeys.length === 7
+          ? 'Added to All Week (Mon–Sun)'
+          : dayKeys.length === 5 && !dayKeys.includes('saturday') && !dayKeys.includes('sunday')
+          ? 'Added to Weekdays (Mon–Fri)'
+          : `Added to ${dayKeys.length} ${dayKeys.length === 1 ? 'day' : 'days'}`
+      );
+    },
+    [updateCustomTimetable, showFeedback]
   );
 
   // Timetable Customization: Add task to a specific day
   const addTimetableTask = useCallback(
     (dayKey, taskData) => {
-      const newTask = {
-        id: `${dayKey}_task_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
-        title: taskData.title.trim(),
-        startTime: taskData.startTime?.trim() || '',
-        endTime: taskData.endTime?.trim() || '',
-        time: formatTaskTimeDisplay(taskData),
-        category: taskData.category || 'personal',
-      };
-
-      updateCustomTimetable((prev) => ({
-        ...prev,
-        [dayKey]: [...(prev[dayKey] || []), newTask],
-      }));
+      addTimetableTaskToDays([dayKey], taskData);
     },
-    [updateCustomTimetable]
+    [addTimetableTaskToDays]
   );
 
-  // Timetable Customization: Delete task from a specific day
+  // Timetable Customization: Delete task from a specific day (or across linked days) with Undo
   const deleteTimetableTask = useCallback(
-    (dayKey, taskId) => {
-      updateCustomTimetable((prev) => ({
-        ...prev,
-        [dayKey]: (prev[dayKey] || []).filter((t) => t.id !== taskId),
-      }));
+    (dayKey, taskId, scope = 'single') => {
+      let snapshot = null;
+      updateCustomTimetable((prev) => {
+        snapshot = prev;
+        return deleteTaskFromTimetable(prev, dayKey, taskId, scope);
+      });
+      showFeedback(
+        scope === 'group' ? 'Removed from all linked days' : 'Task removed',
+        'success',
+        snapshot ? () => updateCustomTimetable(snapshot) : null
+      );
     },
-    [updateCustomTimetable]
+    [updateCustomTimetable, showFeedback]
+  );
+
+  // Timetable Customization: Clear all tasks for a specific day with Undo
+  const clearTimetableDay = useCallback(
+    (dayKey) => {
+      let snapshot = null;
+      updateCustomTimetable((prev) => {
+        snapshot = prev;
+        return clearTimetableDays(prev, [dayKey]);
+      });
+      showFeedback(
+        'Day cleared',
+        'success',
+        snapshot ? () => updateCustomTimetable(snapshot) : null
+      );
+    },
+    [updateCustomTimetable, showFeedback]
+  );
+
+  // Timetable Customization: Clear all tasks for all 7 days with Undo
+  const clearAllTimetable = useCallback(() => {
+    let snapshot = null;
+    updateCustomTimetable((prev) => {
+      snapshot = prev;
+      return clearTimetableDays(prev, ALL_WEEK_DAYS);
+    });
+    showFeedback(
+      'All days cleared',
+      'success',
+      snapshot ? () => updateCustomTimetable(snapshot) : null
+    );
+  }, [updateCustomTimetable, showFeedback]);
+
+  // Copy all tasks from one day to other days
+  const copyDayToOtherDays = useCallback(
+    (sourceDayKey, targetDayKeys) => {
+      updateCustomTimetable((prev) => copyTimetableDay(prev, sourceDayKey, targetDayKeys));
+      showFeedback(`Copied schedule to ${targetDayKeys.length} ${targetDayKeys.length === 1 ? 'day' : 'days'}`);
+    },
+    [updateCustomTimetable, showFeedback]
   );
 
   // Timetable Customization: Reorder tasks within a day
@@ -229,21 +400,299 @@ export function HabitixProvider({ children }) {
     [updateCustomTimetable]
   );
 
-  // Restore Default Timetable
+  // Sort tasks chronologically by startTime within a day
+  const sortTimetableDayByTime = useCallback(
+    (dayKey) => {
+      updateCustomTimetable((prev) => ({
+        ...prev,
+        [dayKey]: sortTasksByTime(prev[dayKey] || []),
+      }));
+      showFeedback('Sorted by time');
+    },
+    [updateCustomTimetable, showFeedback]
+  );
+
+  // Toggle Rest Day for selectedDate
+  const toggleRestDay = useCallback(() => {
+    updateRecords((prevRecords) => {
+      const record = prevRecords[selectedDate] || { completedIds: [], customTasks: [] };
+      const nextRest = !record.isRestDay;
+      showFeedback(nextRest ? 'Marked as Rest Day (streak protected)' : 'Rest Day removed');
+      return {
+        ...prevRecords,
+        [selectedDate]: {
+          ...record,
+          isRestDay: nextRest,
+        },
+      };
+    });
+  }, [selectedDate, updateRecords, showFeedback]);
+
+  // Toggle subtask completion for selectedDate
+  const toggleSubtask = useCallback(
+    (taskId, subtaskId) => {
+      const key = `${taskId}::${subtaskId}`;
+      updateRecords((prevRecords) => {
+        const record = prevRecords[selectedDate] || { completedIds: [], customTasks: [] };
+        const existing = record.completedSubtasks || [];
+        const exists = existing.includes(key);
+        const nextSubtasks = exists
+          ? existing.filter((k) => k !== key)
+          : [...existing, key];
+        return {
+          ...prevRecords,
+          [selectedDate]: {
+            ...record,
+            completedSubtasks: nextSubtasks,
+          },
+        };
+      });
+    },
+    [selectedDate, updateRecords]
+  );
+
+  // Log completed focus session minutes on selectedDate
+  const logFocusMinutes = useCallback(
+    (minutes, taskIdToComplete = null) => {
+      const added = Math.max(1, Math.round(minutes));
+      updateRecords((prevRecords) => {
+        const record = prevRecords[selectedDate] || { completedIds: [], customTasks: [] };
+        const completedIds = record.completedIds || [];
+        const nextCompletedIds =
+          taskIdToComplete && !completedIds.includes(taskIdToComplete)
+            ? [...completedIds, taskIdToComplete]
+            : completedIds;
+        return {
+          ...prevRecords,
+          [selectedDate]: {
+            ...record,
+            focusMinutes: (record.focusMinutes || 0) + added,
+            completedIds: nextCompletedIds,
+          },
+        };
+      });
+      showFeedback(`Logged ${added}m focus session!`);
+    },
+    [selectedDate, updateRecords, showFeedback]
+  );
+
+  // Custom Categories CRUD
+  const addCustomCategory = useCallback(
+    ({ label, icon, accent }) => {
+      const trimmed = label.trim();
+      if (!trimmed) return;
+      const newCat = {
+        id: `cat_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        label: trimmed,
+        icon: icon?.trim() || '✨',
+        accent: accent || '#62B6B7',
+        badgeBg: '#E6F6F6',
+        badgeText: '#243B53',
+        isUserCategory: true,
+      };
+      setCustomCategories((prev) => {
+        const next = [...prev, newCat];
+        saveCustomCategories(next);
+        return next;
+      });
+      showFeedback(`Category "${trimmed}" added`);
+      return newCat;
+    },
+    [showFeedback]
+  );
+
+  const deleteCustomCategory = useCallback(
+    (catId) => {
+      setCustomCategories((prev) => {
+        const next = prev.filter((c) => c.id !== catId);
+        saveCustomCategories(next);
+        return next;
+      });
+      showFeedback('Category removed');
+    },
+    [showFeedback]
+  );
+
+  // Flexible Weekly Goals CRUD & toggle
+  const addWeeklyGoal = useCallback(
+    ({ title, targetPerWeek, category }) => {
+      const trimmed = title.trim();
+      if (!trimmed) return;
+      const newGoal = {
+        id: `goal_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        title: trimmed,
+        targetPerWeek: Math.min(7, Math.max(1, Number(targetPerWeek) || 3)),
+        category: category || 'personal',
+      };
+      setWeeklyGoals((prev) => {
+        const next = [...prev, newGoal];
+        saveWeeklyGoals(next);
+        return next;
+      });
+      showFeedback(`Weekly goal "${trimmed}" added`);
+    },
+    [showFeedback]
+  );
+
+  const deleteWeeklyGoal = useCallback(
+    (goalId) => {
+      setWeeklyGoals((prev) => {
+        const next = prev.filter((g) => g.id !== goalId);
+        saveWeeklyGoals(next);
+        return next;
+      });
+      showFeedback('Weekly goal removed');
+    },
+    [showFeedback]
+  );
+
+  const toggleWeeklyGoalToday = useCallback(
+    (goalId) => {
+      updateRecords((prevRecords) => {
+        const record = prevRecords[selectedDate] || { completedIds: [], customTasks: [] };
+        const existing = record.completedGoalIds || [];
+        const exists = existing.includes(goalId);
+        const nextGoals = exists
+          ? existing.filter((id) => id !== goalId)
+          : [...existing, goalId];
+        return {
+          ...prevRecords,
+          [selectedDate]: {
+            ...record,
+            completedGoalIds: nextGoals,
+          },
+        };
+      });
+    },
+    [selectedDate, updateRecords]
+  );
+
+  // Update Reminder Preferences
+  const updateReminderPrefs = useCallback(
+    (partial) => {
+      setReminderPrefs((prev) => {
+        const next = { ...prev, ...partial };
+        saveReminderPrefs(next);
+        return next;
+      });
+      showFeedback('Reminder settings updated');
+    },
+    [showFeedback]
+  );
+
+  const sendTestNotification = useCallback(async () => {
+    if (!('Notification' in window)) {
+      alert('This browser does not support desktop notifications.');
+      return;
+    }
+    let perm = Notification.permission;
+    if (perm !== 'granted' && perm !== 'denied') {
+      perm = await Notification.requestPermission();
+    }
+    if (perm === 'granted') {
+      new Notification('Habitix Reminder Test', {
+        body: 'Notifications are working! You will be alerted before scheduled tasks.',
+        icon: './favicon-32x32.png',
+      });
+      showFeedback('Test notification sent');
+    } else {
+      alert('Notifications are blocked in your browser settings.');
+    }
+  }, [showFeedback]);
+
+  // Live background reminder checker (checks every 30s when notifications are enabled)
+  useEffect(() => {
+    if (!notificationsEnabled) return undefined;
+    if (!('Notification' in window) || Notification.permission !== 'granted') return undefined;
+
+    const checkReminders = () => {
+      const todayStr = getTodayISO();
+      const rec = getRecordForDate(records, todayStr);
+      if (rec.isRestDay) return;
+
+      const todayTasks = getAllTasksForDate(todayStr, rec.customTasks || [], customTimetable);
+      const completedSet = new Set(rec.completedIds || []);
+      const now = new Date();
+      const nowMinutes = now.getHours() * 60 + now.getMinutes();
+      const lead = reminderPrefs.leadMinutes ?? 10;
+
+      todayTasks.forEach((task) => {
+        if (completedSet.has(task.id)) return;
+        const startMin = parseTimeToMinutes(task.startTime || task.time);
+        if (startMin === null) return;
+
+        const notifyWindowStart = startMin - lead;
+        if (nowMinutes >= notifyWindowStart && nowMinutes <= startMin + 1) {
+          const dedupeKey = `${todayStr}:${task.id}`;
+          if (!notifiedRemindersRef.current.has(dedupeKey)) {
+            notifiedRemindersRef.current.add(dedupeKey);
+            try {
+              new Notification(
+                lead > 0 ? `Upcoming in ${Math.max(0, startMin - nowMinutes)}m: ${task.title}` : `Starting now: ${task.title}`,
+                {
+                  body: `Scheduled for ${formatTaskTimeDisplay(task)}`,
+                  icon: './favicon-32x32.png',
+                }
+              );
+            } catch {
+              // ignore notification runtime errors
+            }
+          }
+        }
+      });
+
+      // Evening streak reminder at or after 8:00 PM if below streakThreshold
+      if (reminderPrefs.eveningStreakAlert && nowMinutes >= 20 * 60 && todayTasks.length > 0) {
+        const prog = calculateDayProgress(records, todayStr, customTimetable, streakThreshold);
+        const streakKey = `${todayStr}:evening_streak`;
+        if (!prog.qualified && !notifiedRemindersRef.current.has(streakKey)) {
+          notifiedRemindersRef.current.add(streakKey);
+          try {
+            new Notification('Keep your Habitix streak alive!', {
+              body: `You're at ${prog.percentage}% today (${prog.completed}/${prog.total}). Reach ${streakThreshold}% to qualify!`,
+              icon: './favicon-32x32.png',
+            });
+          } catch {
+            // ignore
+          }
+        }
+      }
+    };
+
+    checkReminders();
+    const timer = setInterval(checkReminders, 30000);
+    return () => clearInterval(timer);
+  }, [notificationsEnabled, records, customTimetable, reminderPrefs, streakThreshold]);
+
+  // Restore Default Timetable (empty by default)
   const restoreDefaults = useCallback(() => {
     const restored = restoreDefaultTimetable();
     setCustomTimetable(restored);
-  }, []);
+    showFeedback('Reset to empty timetable');
+  }, [showFeedback]);
+
+  // Load optional Sample Student Timetable
+  const loadSampleRoutine = useCallback(() => {
+    const sample = loadSampleTimetable();
+    setCustomTimetable(sample);
+    showFeedback('Sample routine loaded');
+  }, [showFeedback]);
 
   // Add Custom Task to current date (one-off date task)
   const addCustomTask = useCallback(
     (taskData) => {
       const newTask = {
-        id: 'custom_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+        id: 'custom_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
         title: taskData.title.trim(),
-        time: taskData.time.trim() || 'Anytime',
+        startTime: taskData.startTime?.trim() || '',
+        endTime: taskData.endTime?.trim() || '',
+        time: formatTaskTimeDisplay(taskData),
         category: taskData.category || 'personal',
         isCustom: true,
+        ...(taskData.notes?.trim() ? { notes: taskData.notes.trim() } : {}),
+        ...(Array.isArray(taskData.subtasks) && taskData.subtasks.length > 0
+          ? { subtasks: taskData.subtasks }
+          : {}),
       };
 
       updateRecords((prevRecords) => {
@@ -256,34 +705,34 @@ export function HabitixProvider({ children }) {
           },
         };
       });
+      showFeedback('Task added');
     },
-    [selectedDate, updateRecords]
+    [selectedDate, updateRecords, showFeedback]
   );
 
-  // Update Custom Task (one-off date task)
+  // Update Custom Task (supports Only This Day, All 7 Days, Weekdays Only)
   const updateCustomTask = useCallback(
-    (taskId, updatedFields) => {
-      updateRecords((prevRecords) => {
-        const record = prevRecords[selectedDate] || { completedIds: [], customTasks: [] };
-        const updatedCustomTasks = (record.customTasks || []).map((t) =>
-          t.id === taskId ? { ...t, ...updatedFields } : t
-        );
-        return {
-          ...prevRecords,
-          [selectedDate]: {
-            ...record,
-            customTasks: updatedCustomTasks,
-          },
-        };
-      });
+    (taskId, updatedFields, scope = 'single') => {
+      updateRecords((prevRecords) =>
+        updateCustomTaskInRecords(prevRecords, selectedDate, taskId, updatedFields, scope)
+      );
+      showFeedback(
+        scope === 'all_7_days'
+          ? 'Updated across All 7 Days'
+          : scope === 'weekdays_only'
+          ? 'Updated across Weekdays (Mon–Fri)'
+          : 'Task updated'
+      );
     },
-    [selectedDate, updateRecords]
+    [selectedDate, updateRecords, showFeedback]
   );
 
-  // Delete Custom Task (one-off date task)
+  // Delete Custom Task (one-off date task) with Undo
   const deleteCustomTask = useCallback(
     (taskId) => {
+      let snapshot = null;
       updateRecords((prevRecords) => {
+        snapshot = prevRecords;
         const record = prevRecords[selectedDate] || { completedIds: [], customTasks: [] };
         return {
           ...prevRecords,
@@ -294,8 +743,80 @@ export function HabitixProvider({ children }) {
           },
         };
       });
+      showFeedback(
+        'Task deleted',
+        'success',
+        snapshot ? () => updateRecords(snapshot) : null
+      );
     },
-    [selectedDate, updateRecords]
+    [selectedDate, updateRecords, showFeedback]
+  );
+
+  // Update Streak Threshold
+  const updateStreakThreshold = useCallback(
+    (nextThreshold) => {
+      setStreakThreshold(nextThreshold);
+      saveStreakThreshold(nextThreshold);
+      showFeedback(`Daily streak target set to ${nextThreshold}%`);
+    },
+    [showFeedback]
+  );
+
+  // Update Effects Preferences
+  const updateEffectsPrefs = useCallback(
+    (partial) => {
+      setEffectsPrefs((prev) => {
+        const next = { ...prev, ...partial };
+        saveEffectsPrefs(next);
+        return next;
+      });
+      showFeedback('Preferences updated');
+    },
+    [showFeedback]
+  );
+
+  // Student Deadlines & Exams CRUD
+  const addDeadline = useCallback(
+    ({ title, course, dueDate, type }) => {
+      if (!title?.trim() || !dueDate) return;
+      const newDeadline = {
+        id: `dl_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        title: title.trim(),
+        course: course?.trim() || '',
+        dueDate,
+        type: type || 'assignment',
+        completed: false,
+      };
+      setDeadlines((prev) => {
+        const next = [...prev, newDeadline].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+        saveDeadlines(next);
+        return next;
+      });
+      showFeedback('Deadline added');
+    },
+    [showFeedback]
+  );
+
+  const toggleDeadline = useCallback((deadlineId) => {
+    setDeadlines((prev) => {
+      const next = prev.map((d) =>
+        d.id === deadlineId ? { ...d, completed: !d.completed } : d
+      );
+      saveDeadlines(next);
+      return next;
+    });
+  }, []);
+
+  const deleteDeadline = useCallback(
+    (deadlineId) => {
+      setDeadlines((prev) => {
+        const next = prev.filter((d) => d.id !== deadlineId);
+        saveDeadlines(next);
+        return next;
+      });
+      showFeedback('Deadline removed');
+    },
+    [showFeedback]
   );
 
   // Toggle Notifications
@@ -347,15 +868,81 @@ export function HabitixProvider({ children }) {
     clearAllRecords();
     setRecords({});
     setCustomTimetable(getStoredTimetable());
-  }, []);
+    setCustomCategories([]);
+    setWeeklyGoals([]);
+    setDeadlines([]);
+    showFeedback('All data reset');
+  }, [showFeedback]);
 
   // Import JSON backup
-  const importBackup = useCallback((jsonStr) => {
-    const { records: importedRecords, customTimetable: importedTimetable } = importDataFromJSON(jsonStr);
-    setRecords(importedRecords);
-    if (importedTimetable) {
-      setCustomTimetable(importedTimetable);
+  const importBackup = useCallback(
+    (jsonStr) => {
+      const {
+        records: importedRecords,
+        customTimetable: importedTimetable,
+        customCategories: importedCategories,
+        weeklyGoals: importedGoals,
+        deadlines: importedDeadlines,
+        streakThreshold: importedThreshold,
+      } = importDataFromJSON(jsonStr);
+      setRecords(importedRecords);
+      if (importedTimetable) {
+        setCustomTimetable(importedTimetable);
+      }
+      if (Array.isArray(importedCategories)) {
+        setCustomCategories(importedCategories);
+      }
+      if (Array.isArray(importedGoals)) {
+        setWeeklyGoals(importedGoals);
+      }
+      if (Array.isArray(importedDeadlines)) {
+        setDeadlines(importedDeadlines);
+      }
+      if (typeof importedThreshold === 'number') {
+        setStreakThreshold(importedThreshold);
+      }
+      showFeedback('Backup restored successfully');
+    },
+    [showFeedback]
+  );
+
+  // Pending #sync= code from URL hash (lazy-initialized once without setState-in-effect)
+  const [pendingSyncCode, setPendingSyncCode] = useState(() => {
+    const hash = window.location.hash || '';
+    if (hash.startsWith('#sync=')) {
+      try {
+        return decodeURIComponent(hash.slice(6));
+      } catch {
+        return null;
+      }
     }
+    return null;
+  });
+
+  // Import cross-device sync code
+  const importSyncCode = useCallback(
+    (syncCode) => {
+      const jsonStr = decodeSyncPayload(syncCode);
+      importBackup(jsonStr);
+    },
+    [importBackup]
+  );
+
+  const acceptPendingSync = useCallback(() => {
+    if (!pendingSyncCode) return;
+    try {
+      importSyncCode(pendingSyncCode);
+      setPendingSyncCode(null);
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    } catch {
+      showFeedback('Invalid sync link', 'error');
+      setPendingSyncCode(null);
+    }
+  }, [pendingSyncCode, importSyncCode, showFeedback]);
+
+  const dismissPendingSync = useCallback(() => {
+    setPendingSyncCode(null);
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
   }, []);
 
   // Go to Today
@@ -368,39 +955,161 @@ export function HabitixProvider({ children }) {
     setSelectedDate((curr) => addDays(curr, offset));
   }, []);
 
-  const value = {
-    activeTab,
-    setActiveTab,
-    selectedDate,
-    setSelectedDate,
-    theme,
-    toggleTheme,
-    notificationsEnabled,
-    toggleNotifications,
-    records,
-    customTimetable,
-    currentDayTasks,
-    currentDayCompletedIds,
-    currentDayProgress,
-    streakStats,
-    toggleTask,
-    resetCurrentDay,
-    updateCustomTimetable,
-    updateTimetableTask,
-    addTimetableTask,
-    deleteTimetableTask,
-    reorderTimetableTasks,
-    restoreDefaults,
-    addCustomTask,
-    updateCustomTask,
-    deleteCustomTask,
-    resetAllData,
-    importBackup,
-    goToToday,
-    changeDateByDays,
-    isInstallable,
-    installPwa,
-  };
+  const value = useMemo(
+    () => ({
+      activeTab,
+      setActiveTab,
+      isTimetableEditorOpen,
+      editorReturnTab,
+      openTimetableEditor,
+      closeTimetableEditor,
+      selectedDate,
+      setSelectedDate,
+      theme,
+      toggleTheme,
+      notificationsEnabled,
+      toggleNotifications,
+      records,
+      customTimetable,
+      customCategories,
+      allCategories,
+      weeklyGoals,
+      weeklyGoalProgress,
+      deadlines,
+      reminderPrefs,
+      streakThreshold,
+      effectsPrefs,
+      currentDayTasks,
+      currentDayCompletedIds,
+      currentDayCompletedSubtasks,
+      isCurrentDayRestDay,
+      currentDayFocusMinutes,
+      currentDayProgress,
+      streakStats,
+      currentDayTaskStreaks,
+      feedback,
+      showFeedback,
+      clearFeedback,
+      toggleTask,
+      toggleSubtask,
+      toggleRestDay,
+      logFocusMinutes,
+      resetCurrentDay,
+      updateCustomTimetable,
+      updateTimetableTask,
+      addTimetableTask,
+      addTimetableTaskToDays,
+      deleteTimetableTask,
+      clearTimetableDay,
+      clearAllTimetable,
+      copyDayToOtherDays,
+      reorderTimetableTasks,
+      sortTimetableDayByTime,
+      restoreDefaults,
+      loadSampleRoutine,
+      addCustomTask,
+      updateCustomTask,
+      deleteCustomTask,
+      addCustomCategory,
+      deleteCustomCategory,
+      addWeeklyGoal,
+      deleteWeeklyGoal,
+      toggleWeeklyGoalToday,
+      addDeadline,
+      toggleDeadline,
+      deleteDeadline,
+      updateReminderPrefs,
+      updateStreakThreshold,
+      updateEffectsPrefs,
+      sendTestNotification,
+      resetAllData,
+      importBackup,
+      importSyncCode,
+      pendingSyncCode,
+      acceptPendingSync,
+      dismissPendingSync,
+      goToToday,
+      changeDateByDays,
+      isInstallable,
+      installPwa,
+    }),
+    [
+      activeTab,
+      setActiveTab,
+      isTimetableEditorOpen,
+      editorReturnTab,
+      openTimetableEditor,
+      closeTimetableEditor,
+      selectedDate,
+      theme,
+      toggleTheme,
+      notificationsEnabled,
+      toggleNotifications,
+      records,
+      customTimetable,
+      customCategories,
+      allCategories,
+      weeklyGoals,
+      weeklyGoalProgress,
+      deadlines,
+      reminderPrefs,
+      streakThreshold,
+      effectsPrefs,
+      currentDayTasks,
+      currentDayCompletedIds,
+      currentDayCompletedSubtasks,
+      isCurrentDayRestDay,
+      currentDayFocusMinutes,
+      currentDayProgress,
+      streakStats,
+      currentDayTaskStreaks,
+      feedback,
+      showFeedback,
+      clearFeedback,
+      toggleTask,
+      toggleSubtask,
+      toggleRestDay,
+      logFocusMinutes,
+      resetCurrentDay,
+      updateCustomTimetable,
+      updateTimetableTask,
+      addTimetableTask,
+      addTimetableTaskToDays,
+      deleteTimetableTask,
+      clearTimetableDay,
+      clearAllTimetable,
+      copyDayToOtherDays,
+      reorderTimetableTasks,
+      sortTimetableDayByTime,
+      restoreDefaults,
+      loadSampleRoutine,
+      addCustomTask,
+      updateCustomTask,
+      deleteCustomTask,
+      addCustomCategory,
+      deleteCustomCategory,
+      addWeeklyGoal,
+      deleteWeeklyGoal,
+      toggleWeeklyGoalToday,
+      addDeadline,
+      toggleDeadline,
+      deleteDeadline,
+      updateReminderPrefs,
+      updateStreakThreshold,
+      updateEffectsPrefs,
+      sendTestNotification,
+      resetAllData,
+      importBackup,
+      importSyncCode,
+      pendingSyncCode,
+      acceptPendingSync,
+      dismissPendingSync,
+      goToToday,
+      changeDateByDays,
+      isInstallable,
+      installPwa,
+    ]
+  );
 
   return <HabitixContext.Provider value={value}>{children}</HabitixContext.Provider>;
 }
