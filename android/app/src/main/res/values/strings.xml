@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">HabitX</string>
+    <string name="title_activity_main">HabitX</string>
+    <string name="package_name">app.habitx.notebook</string>
+    <string name="custom_url_scheme">app.habitx.notebook</string>
+</resources>

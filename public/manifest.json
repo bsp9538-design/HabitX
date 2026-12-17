@@ -1,18 +1,35 @@
 {
+  "name": "HabitX - Daily Routine & Habit Tracker",
   "short_name": "HabitX",
-  "name": "HabitX — Habit & Routine Studio",
-  "description": "Clean daily habit tracker, weekly planner, focus timer, and analytics studio.",
+  "description": "Build habits. Build yourself. Personal timetable, habit tracker, and productivity dashboard for college students.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#faf8f1",
+  "theme_color": "#5751cf",
+  "orientation": "portrait",
+  "categories": ["productivity", "education", "lifestyle"],
   "icons": [
     {
-      "src": "./icon.svg",
-      "type": "image/svg+xml",
+      "src": "pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icon.svg",
       "sizes": "any",
-      "purpose": "any maskable"
+      "type": "image/svg+xml"
     }
-  ],
-  "start_url": "./",
-  "display": "standalone",
-  "theme_color": "#4F46E5",
-  "background_color": "#F5F6F8",
-  "orientation": "any"
+  ]
 }

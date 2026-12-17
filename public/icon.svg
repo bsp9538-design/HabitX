@@ -1,12 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <defs>
-    <linearGradient id="studioGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#4F46E5" />
-      <stop offset="100%" stop-color="#10B981" />
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="120" fill="#0F172A" />
-  <rect x="40" y="40" width="432" height="432" rx="92" fill="url(#studioGrad)" fill-opacity="0.16" stroke="url(#studioGrad)" stroke-width="10" />
-  <path d="M160 160 L352 352" stroke="#FFFFFF" stroke-width="44" stroke-linecap="round" />
-  <path d="M352 160 L160 352" stroke="#10B981" stroke-width="44" stroke-linecap="round" />
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 100 100">
+<rect width="100" height="100" rx="29" fill="#5751cf"/>
+<g transform="translate(50 50)" fill="#fff9e9"><ellipse transform="rotate(0)" cy="-22" rx="11" ry="19"/><ellipse transform="rotate(45)" cy="-22" rx="11" ry="19"/><ellipse transform="rotate(90)" cy="-22" rx="11" ry="19"/><ellipse transform="rotate(135)" cy="-22" rx="11" ry="19"/><ellipse transform="rotate(180)" cy="-22" rx="11" ry="19"/><ellipse transform="rotate(225)" cy="-22" rx="11" ry="19"/><ellipse transform="rotate(270)" cy="-22" rx="11" ry="19"/><ellipse transform="rotate(315)" cy="-22" rx="11" ry="19"/></g>
+<circle cx="50" cy="50" r="17" fill="#ffcf65" stroke="#292638" stroke-width="3"/>
+<path d="M43 50l5 5 10-11" stroke="#292638" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>

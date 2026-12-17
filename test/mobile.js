@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {getInitialDefaultTimetable} from '../src/data/timetable.js';
+import {preservePastSchedule,calculateDayProgress,getAllTasksForDate,calculateStreakStats} from '../src/utils/storage.js';
+import {nativeTime,displayTime} from '../src/utils/timeUtils.js';
+const old=getInitialDefaultTimetable();
+old.monday=[{id:'a',title:'Study'}];
+const records={'2026-12-14':{completedIds:['a']}};
+const schedule=preservePastSchedule(old,{...old,monday:[...old.monday,{id:'b',title:'Run'}]},'2026-12-15');
+assert.equal(calculateDayProgress(records,'2026-12-14',schedule).percentage,100);
+assert.equal(calculateStreakStats(records,schedule,'2026-12-15').currentStreak,1);
+assert.equal(getAllTasksForDate('2026-12-21',[],schedule).length,2);
+const cleared=preservePastSchedule(schedule,getInitialDefaultTimetable(),'2026-12-22');
+assert.equal(getAllTasksForDate('2026-12-21',[],cleared).length,2);
+assert.equal(getAllTasksForDate('2026-12-28',[],cleared).length,0);
+for(const t of ['00:00','12:00','23:59','01:23',''])assert.equal(nativeTime(displayTime(t)),t);
+console.log('Schedule history and mobile time input checks passed');
