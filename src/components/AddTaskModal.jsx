@@ -6,6 +6,7 @@ import { formatShortDate, getDayIndex, getDayName } from '../utils/dateUtils';
 import ScheduleScopeSelector from './ScheduleScopeSelector';
 import EditApplyScopeSelector from './EditApplyScopeSelector';
 import TaskExtrasFields from './TaskExtrasFields';
+import HabitTypeFields from './HabitTypeFields';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 
 function AddTaskForm({ onClose, onSave, onSaveRecurring, initialData, selectedDate }) {
@@ -23,6 +24,9 @@ function AddTaskForm({ onClose, onSave, onSaveRecurring, initialData, selectedDa
   );
   const [endTime, setEndTime] = useState(initialData?.endTime || '');
   const [category, setCategory] = useState(initialData?.category || 'coding');
+  const [habitType, setHabitType] = useState(initialData?.habitType === 'quantity' ? 'quantity' : 'binary');
+  const [targetCount, setTargetCount] = useState(initialData?.targetCount || 8);
+  const [unit, setUnit] = useState(initialData?.unit || '');
   const [notes, setNotes] = useState(initialData?.notes || '');
   const [subtasks, setSubtasks] = useState(initialData?.subtasks || []);
   const [error, setError] = useState('');
@@ -47,6 +51,9 @@ function AddTaskForm({ onClose, onSave, onSaveRecurring, initialData, selectedDa
       startTime: startTime.trim(),
       endTime: endTime.trim(),
       category,
+      habitType,
+      targetCount: habitType === 'quantity' ? Math.max(2, Number(targetCount) || 2) : 1,
+      unit: habitType === 'quantity' ? unit.trim() : '',
       notes: notes.trim(),
       subtasks,
     };
@@ -153,6 +160,15 @@ function AddTaskForm({ onClose, onSave, onSaveRecurring, initialData, selectedDa
               ))}
             </select>
           </div>
+
+          <HabitTypeFields
+            habitType={habitType}
+            onChangeHabitType={setHabitType}
+            targetCount={targetCount}
+            onChangeTargetCount={setTargetCount}
+            unit={unit}
+            onChangeUnit={setUnit}
+          />
 
           <TaskExtrasFields
             notes={notes}

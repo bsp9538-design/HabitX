@@ -49,7 +49,8 @@ export function HabitixProvider({ children }) {
   // Navigation & Date State
   const [activeTab, setActiveTabState] = useState('today');
   const [isTimetableEditorOpen, setIsTimetableEditorOpen] = useState(false);
-  const [editorReturnTab, setEditorReturnTab] = useState('settings');
+  const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
+  const [editorReturnTab, setEditorReturnTab] = useState('rituals');
   const [selectedDate, setSelectedDate] = useState(getTodayISO);
 
   const setActiveTab = useCallback((tab) => {
@@ -57,7 +58,15 @@ export function HabitixProvider({ children }) {
     setActiveTabState(tab);
   }, []);
 
-  const openTimetableEditor = useCallback((returnTab = 'settings') => {
+  const openQuickAdd = useCallback(() => {
+    setIsQuickAddOpen(true);
+  }, []);
+
+  const closeQuickAdd = useCallback(() => {
+    setIsQuickAddOpen(false);
+  }, []);
+
+  const openTimetableEditor = useCallback((returnTab = 'rituals') => {
     setEditorReturnTab(returnTab);
     setIsTimetableEditorOpen(true);
   }, []);
@@ -200,6 +209,11 @@ export function HabitixProvider({ children }) {
     [currentRecord.completedSubtasks]
   );
 
+  const currentDayTaskCounts = useMemo(
+    () => currentRecord.taskCounts || {},
+    [currentRecord.taskCounts]
+  );
+
   const isCurrentDayRestDay = Boolean(currentRecord.isRestDay);
   const currentDayFocusMinutes = currentRecord.focusMinutes || 0;
 
@@ -212,6 +226,14 @@ export function HabitixProvider({ children }) {
     () => calculateStreakStats(records, customTimetable, null, streakThreshold),
     [records, customTimetable, streakThreshold]
   );
+
+  const momentumScore = useMemo(() => {
+    const streakBonus = Math.min(30, streakStats.currentStreak * 3 + (streakStats.bestStreak > 0 ? 6 : 0));
+    if (currentDayProgress.total === 0) {
+      return Math.min(100, streakStats.currentStreak * 5);
+    }
+    return Math.min(100, Math.round(currentDayProgress.percentage * 0.7) + streakBonus);
+  }, [currentDayProgress.total, currentDayProgress.percentage, streakStats.currentStreak, streakStats.bestStreak]);
 
   const currentDayTaskStreaks = useMemo(
     () => calculateTaskStreaksMap(records, currentDayTasks, customTimetable),
@@ -228,35 +250,46 @@ export function HabitixProvider({ children }) {
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
   }, []);
 
-  // Toggle Task Completion for selected date
+  // Toggle Task Completion for selected date (with Undo toast)
   const toggleTask = useCallback(
     (taskId) => {
+      const prevRecord = records[selectedDate] || { completedIds: [], customTasks: [] };
+      const snapshotRecords = records;
+      const exists = (prevRecord.completedIds || []).includes(taskId);
+      const taskObj = currentDayTasks.find((t) => t.id === taskId);
+      const taskLabel = taskObj?.title || 'Ritual';
+
       updateRecords((prevRecords) => {
         const record = prevRecords[selectedDate] || { completedIds: [], customTasks: [] };
-        const exists = record.completedIds.includes(taskId);
-        const newCompletedIds = exists
+        const currentlyDone = (record.completedIds || []).includes(taskId);
+        const newCompletedIds = currentlyDone
           ? record.completedIds.filter((id) => id !== taskId)
           : [...record.completedIds, taskId];
+
+        const nextCounts = { ...(record.taskCounts || {}) };
+        if (taskObj?.habitType === 'quantity' && Number(taskObj.targetCount) > 1) {
+          nextCounts[taskId] = currentlyDone ? 0 : Number(taskObj.targetCount);
+        }
 
         const updated = {
           ...prevRecords,
           [selectedDate]: {
             ...record,
             completedIds: newCompletedIds,
+            ...(Object.keys(nextCounts).length > 0 ? { taskCounts: nextCounts } : {}),
           },
         };
 
-        // If today and newly crossed streakThreshold (if confetti enabled), celebrate!
-        if (!exists && selectedDate === getTodayISO() && effectsPrefs.confettiEnabled) {
+        if (!currentlyDone && selectedDate === getTodayISO() && effectsPrefs.confettiEnabled) {
           const tasks = getAllTasksForDate(selectedDate, record.customTasks || [], customTimetable);
           const pct = Math.round((newCompletedIds.length / (tasks.length || 1)) * 100);
           if (pct >= streakThreshold) {
             try {
               confetti({
-                particleCount: 50,
-                spread: 60,
-                origin: { y: 0.7 },
-                colors: ['#6366F1', '#10B981', '#FBBF24', '#F43F5E'],
+                particleCount: 55,
+                spread: 64,
+                origin: { y: 0.72 },
+                colors: ['#00E599', '#FF9F1C', '#3B82F6', '#F8FAFC'],
               });
             } catch {
               // Ignore if canvas confetti is not supported
@@ -266,8 +299,79 @@ export function HabitixProvider({ children }) {
 
         return updated;
       });
+
+      showFeedback(
+        exists ? `"${taskLabel}" marked pending` : `Completed "${taskLabel}"`,
+        'success',
+        () => updateRecords(snapshotRecords)
+      );
     },
-    [selectedDate, updateRecords, customTimetable, streakThreshold, effectsPrefs.confettiEnabled]
+    [records, selectedDate, currentDayTasks, updateRecords, customTimetable, streakThreshold, effectsPrefs.confettiEnabled, showFeedback]
+  );
+
+  // Increment or decrement a quantitative habit counter with Undo toast
+  const incrementTaskCount = useCallback(
+    (taskId, delta = 1) => {
+      const taskObj = currentDayTasks.find((t) => t.id === taskId);
+      if (!taskObj) return;
+      const target = Math.max(2, Number(taskObj.targetCount) || 2);
+      const prevRecord = records[selectedDate] || { completedIds: [], customTasks: [] };
+      const wasDone = (prevRecord.completedIds || []).includes(taskId);
+      const prevCount =
+        prevRecord.taskCounts?.[taskId] !== undefined
+          ? Number(prevRecord.taskCounts[taskId])
+          : wasDone
+          ? target
+          : 0;
+      const nextCount = Math.min(target, Math.max(0, prevCount + delta));
+      if (nextCount === prevCount) return;
+
+      const snapshotRecords = records;
+
+      updateRecords((prevRecords) => {
+        const record = prevRecords[selectedDate] || { completedIds: [], customTasks: [] };
+        const nextCounts = { ...(record.taskCounts || {}), [taskId]: nextCount };
+        const prevCompleted = record.completedIds || [];
+        const isDoneNow = nextCount >= target;
+        const newCompletedIds = isDoneNow
+          ? (prevCompleted.includes(taskId) ? prevCompleted : [...prevCompleted, taskId])
+          : prevCompleted.filter((id) => id !== taskId);
+
+        if (isDoneNow && !prevCompleted.includes(taskId) && selectedDate === getTodayISO() && effectsPrefs.confettiEnabled) {
+          const tasks = getAllTasksForDate(selectedDate, record.customTasks || [], customTimetable);
+          const pct = Math.round((newCompletedIds.length / (tasks.length || 1)) * 100);
+          if (pct >= streakThreshold) {
+            try {
+              confetti({
+                particleCount: 55,
+                spread: 64,
+                origin: { y: 0.72 },
+                colors: ['#00E599', '#FF9F1C', '#3B82F6', '#F8FAFC'],
+              });
+            } catch {
+              // ignore
+            }
+          }
+        }
+
+        return {
+          ...prevRecords,
+          [selectedDate]: {
+            ...record,
+            taskCounts: nextCounts,
+            completedIds: newCompletedIds,
+          },
+        };
+      });
+
+      const unitSuffix = taskObj.unit ? ` ${taskObj.unit}` : '';
+      showFeedback(
+        `${taskObj.title}: ${nextCount}/${target}${unitSuffix}`,
+        'success',
+        () => updateRecords(snapshotRecords)
+      );
+    },
+    [records, selectedDate, currentDayTasks, updateRecords, customTimetable, streakThreshold, effectsPrefs.confettiEnabled, showFeedback]
   );
 
   // Reset Current Selected Date only
@@ -693,6 +797,13 @@ export function HabitixProvider({ children }) {
         ...(Array.isArray(taskData.subtasks) && taskData.subtasks.length > 0
           ? { subtasks: taskData.subtasks }
           : {}),
+        ...(taskData.habitType === 'quantity' && Number(taskData.targetCount) > 1
+          ? {
+              habitType: 'quantity',
+              targetCount: Math.max(2, Math.round(Number(taskData.targetCount))),
+              unit: taskData.unit?.trim() || '',
+            }
+          : {}),
       };
 
       updateRecords((prevRecords) => {
@@ -963,6 +1074,9 @@ export function HabitixProvider({ children }) {
       editorReturnTab,
       openTimetableEditor,
       closeTimetableEditor,
+      isQuickAddOpen,
+      openQuickAdd,
+      closeQuickAdd,
       selectedDate,
       setSelectedDate,
       theme,
@@ -982,15 +1096,18 @@ export function HabitixProvider({ children }) {
       currentDayTasks,
       currentDayCompletedIds,
       currentDayCompletedSubtasks,
+      currentDayTaskCounts,
       isCurrentDayRestDay,
       currentDayFocusMinutes,
       currentDayProgress,
       streakStats,
+      momentumScore,
       currentDayTaskStreaks,
       feedback,
       showFeedback,
       clearFeedback,
       toggleTask,
+      incrementTaskCount,
       toggleSubtask,
       toggleRestDay,
       logFocusMinutes,
@@ -1040,6 +1157,9 @@ export function HabitixProvider({ children }) {
       editorReturnTab,
       openTimetableEditor,
       closeTimetableEditor,
+      isQuickAddOpen,
+      openQuickAdd,
+      closeQuickAdd,
       selectedDate,
       theme,
       toggleTheme,
@@ -1058,15 +1178,18 @@ export function HabitixProvider({ children }) {
       currentDayTasks,
       currentDayCompletedIds,
       currentDayCompletedSubtasks,
+      currentDayTaskCounts,
       isCurrentDayRestDay,
       currentDayFocusMinutes,
       currentDayProgress,
       streakStats,
+      momentumScore,
       currentDayTaskStreaks,
       feedback,
       showFeedback,
       clearFeedback,
       toggleTask,
+      incrementTaskCount,
       toggleSubtask,
       toggleRestDay,
       logFocusMinutes,

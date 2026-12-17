@@ -21,7 +21,7 @@ import { useHabitix } from '../context/useHabitix';
 import ResetConfirmModal from './ResetConfirmModal';
 import { exportDataAsJSON, encodeSyncPayload } from '../utils/storage';
 
-const CATEGORY_COLOR_SWATCHES = ['#6366F1', '#10B981', '#F43F5E', '#F59E0B', '#8B5CF6', '#0EA5E9', '#EC4899'];
+const CATEGORY_COLOR_SWATCHES = ['#00E599', '#3B82F6', '#FF9F1C', '#F43F5E', '#8B5CF6', '#0EA5E9', '#EC4899'];
 
 export default function SettingsView() {
   const {
@@ -51,7 +51,7 @@ export default function SettingsView() {
   const [importStatus, setImportStatus] = useState('');
   const [newCatName, setNewCatName] = useState('');
   const [newCatIcon, setNewCatIcon] = useState('✨');
-  const [newCatAccent, setNewCatAccent] = useState('#6366F1');
+  const [newCatAccent, setNewCatAccent] = useState('#00E599');
   const [syncInput, setSyncInput] = useState('');
   const fileInputRef = useRef(null);
 
@@ -573,7 +573,8 @@ export default function SettingsView() {
         </h3>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '10px' }}>
           {[
-            { keys: '1 – 4', label: 'Switch Today / Week / Progress / Settings' },
+            { keys: '1 – 3', label: 'Today / Insights / Rituals' },
+            { keys: 'N', label: 'Quick-add new habit' },
             { keys: 'T', label: 'Jump to Today' },
             { keys: '← / →', label: 'Previous / Next day' },
             { keys: 'Space', label: 'Start / Pause Pomodoro timer' },
@@ -616,15 +617,15 @@ export default function SettingsView() {
       </div>
 
       {/* App Metadata Card */}
-      <div className="card" style={{ textAlign: 'center', padding: '24px' }}>
-        <h4 style={{ fontSize: '1rem', fontWeight: 900, textTransform: 'uppercase', marginBottom: '4px' }}>
-          Habitix
+      <div className="card" style={{ textAlign: 'center', padding: '22px' }}>
+        <h4 style={{ fontSize: '1rem', fontWeight: 800, letterSpacing: '-0.02em', marginBottom: '4px' }}>
+          HabitX
         </h4>
-        <p style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '8px' }}>
-          "Build habits. Build yourself."
+        <p style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '8px' }}>
+          Tactile Obsidian &amp; Bioluminescent Momentum Instrument
         </p>
-        <div className="font-mono" style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-          Version 1.0.0 • Local-first College Productivity Dashboard
+        <div className="font-mono" style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+          v2.0 • Local-first Offline Instrument
         </div>
       </div>
 

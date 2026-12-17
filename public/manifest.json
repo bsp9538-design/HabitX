@@ -1,35 +1,18 @@
 {
-  "name": "Habitix - Daily Routine & Habit Tracker",
-  "short_name": "Habitix",
-  "description": "Build habits. Build yourself. Personal timetable, habit tracker, and productivity dashboard for college students.",
-  "start_url": "./",
-  "scope": "./",
-  "display": "standalone",
-  "background_color": "#F5F7FB",
-  "theme_color": "#6366F1",
-  "orientation": "portrait",
-  "categories": ["productivity", "education", "lifestyle"],
+  "short_name": "HabitX",
+  "name": "HabitX — Habit & Momentum Tracker",
+  "description": "Precision daily habit and momentum instrument.",
   "icons": [
     {
-      "src": "pwa-192x192.png",
-      "sizes": "192x192",
-      "type": "image/png"
-    },
-    {
-      "src": "pwa-512x512.png",
-      "sizes": "512x512",
-      "type": "image/png"
-    },
-    {
-      "src": "pwa-maskable-512x512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
-    },
-    {
-      "src": "icon.svg",
+      "src": "./icon.svg",
+      "type": "image/svg+xml",
       "sizes": "any",
-      "type": "image/svg+xml"
+      "purpose": "any maskable"
     }
-  ]
+  ],
+  "start_url": "./",
+  "display": "standalone",
+  "theme_color": "#07080A",
+  "background_color": "#07080A",
+  "orientation": "portrait-primary"
 }

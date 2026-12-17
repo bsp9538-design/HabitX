@@ -144,6 +144,13 @@ export function addTaskToTimetableDays(timetable, dayKeys, taskData) {
       ...(Array.isArray(taskData.subtasks) && taskData.subtasks.length > 0
         ? { subtasks: taskData.subtasks }
         : {}),
+      ...(taskData.habitType === 'quantity' && Number(taskData.targetCount) > 1
+        ? {
+            habitType: 'quantity',
+            targetCount: Math.max(2, Math.round(Number(taskData.targetCount))),
+            unit: taskData.unit?.trim() || '',
+          }
+        : {}),
     };
     next[dayKey] = [...(next[dayKey] || []), newTask];
   });
@@ -1003,10 +1010,10 @@ export function saveDeadlines(deadlines) {
 }
 
 /**
- * Theme persistence
+ * Theme persistence (defaults to Midnight Carbon dark theme)
  */
 export function getSavedTheme() {
-  return localStorage.getItem(THEME_KEY) || 'light';
+  return localStorage.getItem(THEME_KEY) || 'dark';
 }
 
 export function saveTheme(theme) {
