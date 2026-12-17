@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Award, BarChart3, CalendarDays, CheckCircle2, Flame, Timer } from 'lucide-react';
+import { ArrowRight, Award, BarChart3, CalendarDays, CheckCircle2, Flame, Timer } from 'lucide-react';
 import type { HabitXStore } from '../types/habitx.ts';
 import { CATEGORY_MAP } from '../utils/categories.ts';
-import { addDays, formatCompactDate, getDayKey, getTodayISO } from '../utils/date.ts';
+import { addDays, formatCompactDate, formatDisplayDate, getDayKey, getTodayISO } from '../utils/date.ts';
 import {
   calculateCategoryConsistency,
   calculateDayProgress,
@@ -20,6 +20,12 @@ interface AnalyticsViewProps {
 export function AnalyticsView({ store, onJumpToDate }: AnalyticsViewProps) {
   const [lookbackDays, setLookbackDays] = useState<7 | 14 | 30>(14);
   const todayStr = getTodayISO();
+  const [inspectedDate, setInspectedDate] = useState<string>(todayStr);
+
+  const inspectedSummary = useMemo(
+    () => calculateDayProgress(store, inspectedDate),
+    [store, inspectedDate]
+  );
 
   const { currentStreak, longestStreak } = useMemo(
     () => calculateGlobalStreak(store, todayStr),
@@ -173,29 +179,64 @@ export function AnalyticsView({ store, onJumpToDate }: AnalyticsViewProps) {
           </div>
 
           <div className="flex h-44 items-end justify-between gap-2 pt-4">
-            {sevenDayBars.map((d) => (
-              <button
-                key={d.dateStr}
-                type="button"
-                onClick={() => onJumpToDate(d.dateStr)}
-                className="flex h-full flex-1 flex-col items-center justify-end gap-1.5 cursor-pointer"
-                title={`${d.dateLabel}: ${d.completedCount}/${d.totalCount} (${d.percentage}%)`}
-              >
-                <span className="text-[11px] font-bold font-mono-tabular" style={{ color: 'var(--text-secondary)' }}>
-                  {d.percentage}%
-                </span>
-                <div
-                  className="w-full max-w-[32px] rounded-t-lg rounded-b-sm transition-all duration-300"
-                  style={{
-                    height: `${Math.max(5, d.percentage)}%`,
-                    backgroundColor: d.qualified ? 'var(--accent-success)' : 'var(--accent-primary)',
-                  }}
-                />
-                <span className="text-[11px] font-bold" style={{ color: 'var(--text-primary)' }}>
-                  {d.shortDay}
-                </span>
-              </button>
-            ))}
+            {sevenDayBars.map((d) => {
+              const isSelected = d.dateStr === inspectedDate;
+              return (
+                <button
+                  key={d.dateStr}
+                  type="button"
+                  onClick={() => setInspectedDate(d.dateStr)}
+                  aria-pressed={isSelected}
+                  className="flex h-full flex-1 flex-col items-center justify-end gap-1.5 rounded-xl p-1 transition-colors cursor-pointer"
+                  style={
+                    isSelected
+                      ? { backgroundColor: 'var(--bg-subtle)' }
+                      : undefined
+                  }
+                  title={`${d.dateLabel}: ${d.completedCount}/${d.totalCount} (${d.percentage}%)`}
+                >
+                  <span className="text-[11px] font-bold font-mono-tabular" style={{ color: 'var(--text-secondary)' }}>
+                    {d.percentage}%
+                  </span>
+                  <div
+                    className="w-full max-w-[32px] rounded-t-lg rounded-b-sm transition-all duration-300"
+                    style={{
+                      height: `${Math.max(5, d.percentage)}%`,
+                      backgroundColor: d.qualified ? 'var(--accent-success)' : 'var(--accent-primary)',
+                      outline: isSelected ? '2px solid var(--text-primary)' : undefined,
+                      outlineOffset: '2px',
+                    }}
+                  />
+                  <span className="text-[11px] font-bold" style={{ color: 'var(--text-primary)' }}>
+                    {d.shortDay}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs"
+            style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-subtle)' }}
+          >
+            <div>
+              <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                {formatDisplayDate(inspectedDate)}
+              </span>
+              <span className="ml-2 font-mono-tabular" style={{ color: 'var(--text-secondary)' }}>
+                {inspectedSummary.completedCount}/{inspectedSummary.totalCount} ({inspectedSummary.percentage}%)
+                {inspectedSummary.focusMinutes > 0 ? ` · ${inspectedSummary.focusMinutes}m focus` : ''}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onJumpToDate(inspectedDate)}
+              className="inline-flex items-center gap-1 font-semibold cursor-pointer"
+              style={{ color: 'var(--accent-primary)' }}
+            >
+              <span>Open day</span>
+              <ArrowRight size={12} />
+            </button>
           </div>
         </section>
 
@@ -271,20 +312,51 @@ export function AnalyticsView({ store, onJumpToDate }: AnalyticsViewProps) {
           </div>
 
           <div className="grid grid-cols-[repeat(14,minmax(0,1fr))] gap-1.5">
-            {heatmapCells.map((cell) => (
-              <button
-                key={cell.dateStr}
-                type="button"
-                onClick={() => onJumpToDate(cell.dateStr)}
-                title={`${formatCompactDate(cell.dateStr)}: ${cell.prog.completedCount}/${cell.prog.totalCount} (${cell.prog.percentage}%)`}
-                className="aspect-square rounded-[4px] transition-transform hover:scale-110 cursor-pointer"
-                style={{
-                  backgroundColor: heatBg(cell.level),
-                  outline: cell.dateStr === todayStr ? '2px solid var(--accent-primary)' : undefined,
-                  outlineOffset: '1px',
-                }}
-              />
-            ))}
+            {heatmapCells.map((cell) => {
+              const isSelected = cell.dateStr === inspectedDate;
+              return (
+                <button
+                  key={cell.dateStr}
+                  type="button"
+                  onClick={() => setInspectedDate(cell.dateStr)}
+                  aria-pressed={isSelected}
+                  title={`${formatCompactDate(cell.dateStr)}: ${cell.prog.completedCount}/${cell.prog.totalCount} (${cell.prog.percentage}%)`}
+                  className="aspect-square rounded-[4px] transition-transform hover:scale-110 cursor-pointer"
+                  style={{
+                    backgroundColor: heatBg(cell.level),
+                    outline: isSelected
+                      ? '2px solid var(--text-primary)'
+                      : cell.dateStr === todayStr
+                      ? '2px solid var(--accent-primary)'
+                      : undefined,
+                    outlineOffset: '1px',
+                  }}
+                />
+              );
+            })}
+          </div>
+
+          <div
+            className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs"
+            style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-subtle)' }}
+          >
+            <div>
+              <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                {formatDisplayDate(inspectedDate)}
+              </span>
+              <span className="ml-2 font-mono-tabular" style={{ color: 'var(--text-secondary)' }}>
+                {inspectedSummary.completedCount}/{inspectedSummary.totalCount} ({inspectedSummary.percentage}%)
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onJumpToDate(inspectedDate)}
+              className="inline-flex items-center gap-1 font-semibold cursor-pointer"
+              style={{ color: 'var(--accent-primary)' }}
+            >
+              <span>Open day</span>
+              <ArrowRight size={12} />
+            </button>
           </div>
         </section>
 
